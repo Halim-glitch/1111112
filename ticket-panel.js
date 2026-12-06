@@ -172,8 +172,8 @@ function renderSuccessStatus(text) {
   setFinalHitAnimation(false);
   const t = String(text || '').trim();
   const m =
-    t.match(/^(Success By Ocean\s+\S+)\s*[·\-–—]\s*PNR\s+(\d{3,})/i) ||
-    t.match(/^(Success By Ocean.+?)\s+PNR\s+(\d{3,})/i);
+    t.match(/^(Success By HUMERA TRAVELS\s+\S+)\s*[·\-–—]\s*PNR\s+(\d{3,})/i) ||
+    t.match(/^(Success By HUMERA TRAVELS.+?)\s+PNR\s+(\d{3,})/i);
   let head = t;
   let pnrMasked = '';
   if (m) {
