@@ -1,10 +1,7 @@
 /**
- * Direct API + APP booking success — panel status, server upload payload.
+ * Direct API + APP booking success — panel status.
  * Classic / Beta WEB use their own inject flow (not this module).
  */
-const SUCCESS_URL =
-  process.env.OCEAN_SUCCESS_URL || 'https://oceanxsoft.com/api/app/success';
-
 function stationCode(raw) {
   const s = String(raw || '').trim();
   if (!s) return '—';
@@ -36,10 +33,9 @@ function uiEngineLabel(uiEngine, { appLogin } = {}) {
 function formatSuccessStatus(uiEngine, opts = {}) {
   const mode = uiEngineLabel(uiEngine, opts);
   const pnr = String(opts.pnr || '').trim();
-  if (pnr) return `Success By Ocean ${mode} · PNR ${pnr}`;
-  return `Success By Ocean ${mode}`;
+  if (pnr) return `Success By HUMERA TRAVELS ${mode} · PNR ${pnr}`;
+  return `Success By HUMERA TRAVELS ${mode}`;
 }
-
 function isDirectOrAppRun(meta) {
   if (!meta) return false;
   return Boolean(meta.appLogin) || meta.mode === 'direct';
@@ -66,42 +62,7 @@ function buildSrcDest(journey) {
   return [from + (to !== '—' ? `-${to}` : ''), mid, date].filter(Boolean).join(' ').trim();
 }
 
-function buildSuccessPayload({
-  journey,
-  payment,
-  pnr,
-  licenceKey,
-  base64image,
-  uiEngine,
-  appLogin,
-  pnrTime,
-}) {
-  const pay = payment || {};
-  const mode = uiEngineLabel(uiEngine, { appLogin });
-  return {
-    PNR_Time: pnrTime || new Date().toLocaleTimeString('en-GB', { hour12: false }),
-    Gateway: String(pay.name || pay.paymentMethod || '').trim(),
-    Src_Dest: buildSrcDest(journey),
-    TrainNo: trainNumberOnly(journey?.trainNo),
-    UserID: String(licenceKey || '').trim(),
-    PNR: String(pnr || '').trim(),
-    Mode: mode,
-    base64image: String(base64image || ''),
-  };
-}
-
-async function postSuccessPayload(payload) {
-  const res = await fetch(SUCCESS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const text = await res.text();
-  return { ok: res.ok, status: res.status, text };
-}
-
 module.exports = {
-  SUCCESS_URL,
   stationCode,
   trainNumberOnly,
   uiEngineLabel,
@@ -109,6 +70,4 @@ module.exports = {
   isDirectOrAppRun,
   extractPnr,
   buildSrcDest,
-  buildSuccessPayload,
-  postSuccessPayload,
 };
