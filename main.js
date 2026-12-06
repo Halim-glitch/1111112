@@ -16,7 +16,6 @@ const chromeRunner = require('./chrome-runner');
 const directBookingHost = require('./direct-booking-host');
 const licenseGate = require('./license-gate');
 const supportLinks = require('./support-links');
-const oceanSuccess = require('./ocean-success');
 const oceanUpdater = require('./ocean-updater');
 const {
   LAYOUT,
@@ -59,15 +58,24 @@ let licenseWindow = null;
 /** @type {import('electron').BrowserWindow | null} */
 let newsWindow = null;
 let licenseUnlocked = false;
+/** Phase 1: set once local startup has authorised the main app (no license server involved). */
+let localModeActive = false;
 let mainAppOpened = false;
+/** Absolute path of the generated stealth preload (under userData); '' if generation failed. */
+let stealthPreloadPath = '';
 /** @type {null | { news: object, leftDays: number|null, appVersion: string }} */
 let pendingNewsPayload = null;
 
+/** Isolated PhonePe test window — unrelated to license / startup authorisation. */
 const TEST_PHONEPE_START = process.argv.includes('--test-phonepe-start');
-const SKIP_LICENSE =
-  process.argv.includes('--skip-license') ||
-  process.env.OCEAN_SKIP_LICENSE === '1' ||
-  TEST_PHONEPE_START;
+
+/**
+ * The main app may open in Phase 1 local mode, or after a successful
+ * Phase 2 license verification (license:activate). No CLI/env bypass exists.
+ */
+function isMainAppAuthorized() {
+  return localModeActive || licenseUnlocked;
+}
 
 /** @type {Map<string, import('electron').BrowserWindow>} */
 const ticketPanelWindows = new Map();
@@ -207,16 +215,20 @@ function emitPanelStatus(journeyId, pairIndex, message) {
   }
 }
 
-/** Direct API / APP: pair screenshot + POST oceanxsoft success (no Classic animation). */
+/**
+ * Direct API / APP booking success — LOCAL completion only.
+ * Order: mark IRCTC ID BOOKED -> SQLite history -> history broadcast -> local ERS PDF.
+ * Nothing here waits on, or sends data to, any external reporting server.
+ */
 async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
   const entry = sessionManager.getRun(sessionId);
   if (!entry?.meta) return;
+  // Run-once guard. Flag name kept unchanged for compatibility with other modules.
   if (entry.meta.oceanSuccessUploadDone) return;
   entry.meta.oceanSuccessUploadDone = true;
 
   const journeyId = entry.meta.journeyId;
   const pairIndex = entry.meta.pairIndex || 1;
-  const win = ticketPanelWindows.get(panelKey(journeyId, pairIndex));
 
   // STAR-style: mark IRCTC ID BOOKED so only ACTIVE IDs stay in panel dropdowns
   try {
@@ -226,7 +238,7 @@ async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
       username: cred.username || cred.name || '',
     });
     if (marked) {
-      console.log('[Ocean Cred] marked BOOKED', marked.username || marked.name || marked.id);
+      console.log('[HUMERA Cred] marked BOOKED', marked.username || marked.name || marked.id);
       entry.meta.credentialBooked = true;
       // Other open panels: drop BOOKED id from assign map + refresh dropdowns
       // (skip this success panel so Success UI stays)
@@ -253,60 +265,13 @@ async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
           }
         }
       } catch (e) {
-        console.warn('[Ocean Cred] panel refresh after BOOKED failed:', e?.message || e);
+        console.warn('[HUMERA Cred] panel refresh after BOOKED failed:', e?.message || e);
       }
     } else {
-      console.warn('[Ocean Cred] BOOKED mark skipped — credential not found');
+      console.warn('[HUMERA Cred] BOOKED mark skipped — credential not found');
     }
   } catch (e) {
-    console.warn('[Ocean Cred] BOOKED mark failed:', e?.message || e);
-  }
-
-  // Let Success status + frozen clock paint before capture
-  await new Promise((r) => setTimeout(r, 400));
-
-  let base64image = '';
-  // STAR: screenshot pe clock thoda peeche (Ocean: −7s)
-  const pnrTime = new Date(Date.now() - 7000).toLocaleTimeString('en-GB', {
-    hour12: false,
-  });
-  if (win && !win.isDestroyed()) {
-    try {
-      // Mask IRCTC ID + rewind clock for screenshot only (PNR already masked on panel)
-      win.webContents.send('panel:privacy-mask');
-      await new Promise((r) => setTimeout(r, 120));
-      const img = await win.webContents.capturePage();
-      base64image = img.toPNG().toString('base64');
-    } catch (e) {
-      console.warn('[Ocean Success] capturePage failed:', e?.message || e);
-    } finally {
-      try {
-        if (!win.isDestroyed()) win.webContents.send('panel:privacy-restore');
-      } catch (_) {}
-    }
-  }
-
-  const licence = licenseGate.getSavedLicense();
-  const payload = oceanSuccess.buildSuccessPayload({
-    journey: entry.bundle?.journey,
-    payment: entry.bundle?.payment,
-    pnr,
-    licenceKey: licence.key,
-    base64image,
-    uiEngine: entry.meta.uiEngine,
-    appLogin: entry.meta.appLogin,
-    pnrTime,
-  });
-
-  try {
-    console.log('[Ocean Success] POST /api/app/success', {
-      ...payload,
-      base64image: base64image ? `[${base64image.length} chars]` : '(empty)',
-    });
-    const result = await oceanSuccess.postSuccessPayload(payload);
-    console.log('[Ocean Success] upload', result.status, String(result.text || '').slice(0, 240));
-  } catch (e) {
-    console.warn('[Ocean Success] upload failed:', e?.message || e);
+    console.warn('[HUMERA Cred] BOOKED mark failed:', e?.message || e);
   }
 
   try {
@@ -328,7 +293,7 @@ async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
       journeyName: journey.name || star.ticketName || '',
     });
     broadcastBookingHistory(row);
-    console.log('[Ocean History] saved', row.pnr, row.ticketName, row.fare);
+    console.log('[HUMERA History] saved', row.pnr, row.ticketName, row.fare);
 
     // STAR-style ERS PDF (Direct / APP full_data only)
     if (dtoData && dtoData.bookingResponseDTO) {
@@ -337,17 +302,17 @@ async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
           const ticketPrinter = require('./ticket-printer');
           Promise.resolve(ticketPrinter.printTicket(dtoData))
             .then((r) => {
-              if (r?.ok) console.log('[Ocean Print] OK', r.path);
-              else console.warn('[Ocean Print]', r?.error || 'failed');
+              if (r?.ok) console.log('[HUMERA Print] OK', r.path);
+              else console.warn('[HUMERA Print]', r?.error || 'failed');
             })
-            .catch((e) => console.warn('[Ocean Print]', e?.message || e));
+            .catch((e) => console.warn('[HUMERA Print]', e?.message || e));
         } catch (e) {
-          console.warn('[Ocean Print] load failed', e?.message || e);
+          console.warn('[HUMERA Print] load failed', e?.message || e);
         }
       });
     }
   } catch (e) {
-    console.warn('[Ocean History] save failed:', e?.message || e);
+    console.warn('[HUMERA History] save failed:', e?.message || e);
   }
 }
 
@@ -526,7 +491,7 @@ function emitPanelQr(journeyId, pairIndex, qrBase64, opts = {}) {
 
   win
     .loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
-    .catch((e) => console.warn('[Ocean] QR popup load failed', e.message || e));
+    .catch((e) => console.warn('[HUMERA] QR popup load failed', e.message || e));
   win.once('ready-to-show', () => {
     try {
       win.show();
@@ -558,6 +523,60 @@ function resolvePanelFromRunSession(sessionId) {
 }
 
 applyCommandLineStealth();
+
+const STEALTH_PRELOAD_FILENAME = 'preload-stealth.generated.js';
+
+/** Writable location for the generated preload — never inside app.asar. */
+function resolveStealthPreloadPath() {
+  return path.join(app.getPath('userData'), 'stealth', STEALTH_PRELOAD_FILENAME);
+}
+
+/**
+ * Generate the stealth frame preload under app.getPath('userData').
+ * Builder contract (stealth-preload-build.js):
+ *   writeStealthPreload(outputPath: string): string
+ *   -> writes the file at outputPath (creating parent dirs) and RETURNS that absolute path.
+ * Returns the verified path, or '' when generation failed (logged).
+ */
+function generateStealthPreloadInUserData(ver) {
+  let target = '';
+  try {
+    target = path.resolve(resolveStealthPreloadPath());
+    if (/\.asar([\\/]|$)/i.test(target)) {
+      throw new Error(`refusing to write inside app.asar: ${target}`);
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+  } catch (e) {
+    console.error('[HUMERA Stealth] cannot prepare userData output path:', e?.message || e);
+    return '';
+  }
+  try {
+    const written = require('./stealth-preload-build').writeStealthPreload(target);
+    const resolved = typeof written === 'string' && written ? path.resolve(written) : '';
+    if (resolved !== target) {
+      console.error(
+        '[HUMERA Stealth] stealth-preload-build.js did not write to the requested userData path',
+        { requested: target, returned: written === undefined ? '(undefined)' : written },
+        '— builder must implement writeStealthPreload(outputPath) and return outputPath'
+      );
+      return '';
+    }
+    if (!fs.existsSync(resolved)) {
+      console.error('[HUMERA Stealth] builder reported success but file is missing:', resolved);
+      return '';
+    }
+    console.log(
+      '[HUMERA Stealth] frame preload generated for Chrome',
+      (ver && ver.full) || SPOOF_CHROME_MAJOR,
+      '->',
+      resolved
+    );
+    return resolved;
+  } catch (e) {
+    console.error('[HUMERA Stealth] preload generate failed:', e?.message || e);
+    return '';
+  }
+}
 
 function positionControlShellForUi(win, opts) {
   positionToolbarShell(win, opts);
@@ -625,7 +644,7 @@ function openModalShell(modalName) {
     hasShadow: true,
     resizable: true,
     autoHideMenuBar: true,
-    title: 'OCEAN',
+    title: 'HUMERA TRAVELS',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload-ui.js'),
@@ -668,7 +687,7 @@ function openPhonePeTestWindow() {
     width: 520,
     height: 720,
     show: false,
-    title: 'OCEAN — Test PhonePe start_process',
+    title: 'HUMERA TRAVELS — Test PhonePe start_process',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload-test-phonepe.js'),
@@ -685,8 +704,8 @@ function openPhonePeTestWindow() {
 }
 
 function openMainApp() {
-  if (!SKIP_LICENSE && !licenseUnlocked) {
-    console.warn('[Ocean] Main app blocked — license not valid');
+  if (!isMainAppAuthorized()) {
+    console.warn('[HUMERA] Main app blocked — startup not authorised');
     return;
   }
   if (TEST_PHONEPE_START) {
@@ -710,7 +729,7 @@ function hasNewsContent(payload) {
 }
 
 function openNewsOrMain(raw) {
-  if (!licenseUnlocked && !SKIP_LICENSE) return;
+  if (!isMainAppAuthorized()) return;
   pendingNewsPayload = licenseGate.buildNewsPayload(raw);
   if (!hasNewsContent(pendingNewsPayload)) {
     pendingNewsPayload = null;
@@ -752,7 +771,7 @@ function createNewsWindow() {
     maximizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'OCEAN',
+    title: 'HUMERA TRAVELS',
     backgroundColor: '#071426',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
@@ -772,12 +791,12 @@ function createNewsWindow() {
   newsWindow.on('closed', () => {
     newsWindow = null;
     pendingNewsPayload = null;
-    if (licenseUnlocked && !mainAppOpened && !SKIP_LICENSE) {
+    if (licenseUnlocked && !mainAppOpened) {
       app.quit();
     }
   });
   newsWindow.loadFile(path.join(__dirname, 'news.html')).catch((err) => {
-    console.error('[Ocean] news UI load failed', err);
+    console.error('[HUMERA] news UI load failed', err);
     if (licenseUnlocked) openMainApp();
   });
   return newsWindow;
@@ -816,7 +835,7 @@ function createLicenseWindow() {
     minimizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'OCEAN',
+    title: 'HUMERA TRAVELS',
     backgroundColor: '#E4F0FC',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
@@ -835,27 +854,35 @@ function createLicenseWindow() {
   });
   licenseWindow.on('closed', () => {
     licenseWindow = null;
-    if (!licenseUnlocked && !SKIP_LICENSE) {
+    if (!licenseUnlocked && !localModeActive) {
       // User closed license without unlock → quit
       app.quit();
     }
   });
   licenseWindow.loadFile(path.join(__dirname, 'license.html')).catch((err) => {
-    console.error('[Ocean] license UI load failed', err);
+    console.error('[HUMERA] license UI load failed', err);
   });
   return licenseWindow;
 }
 
+/**
+ * PHASE 2 ENTRY POINT — intentionally NOT called during Phase 1.
+ * Shows the license activation window; license:activate (below) then calls
+ * licenseGate.verifyLicense() and, on success, openNewsOrMain().
+ * To enable in Phase 2, call this instead of startLocalApp() in app.whenReady().
+ */
 async function runLicenseGate() {
-  if (SKIP_LICENSE) {
-    licenseUnlocked = true;
-    console.log('[Ocean] License gate skipped');
-    openMainApp();
-    return;
-  }
-
-  // Hamesha license box — saved key sirf pre-fill hoti hai, Activate user karega
+  // Saved key is only a pre-fill; the user always activates explicitly.
   createLicenseWindow();
+}
+
+/**
+ * PHASE 1 LOCAL STARTUP — opens the main interface directly.
+ * No license window, no license key, no license-server request.
+ */
+function startLocalApp() {
+  localModeActive = true;
+  openMainApp();
 }
 
 ipcMain.handle('license:bootstrap', async () => {
@@ -904,7 +931,7 @@ ipcMain.handle('news:get', () => pendingNewsPayload || licenseGate.buildNewsPayl
 }));
 
 ipcMain.handle('news:ack', () => {
-  if (!licenseUnlocked && !SKIP_LICENSE) {
+  if (!isMainAppAuthorized()) {
     return { ok: false, reason: 'license_required' };
   }
   pendingNewsPayload = null;
@@ -932,7 +959,7 @@ function createControlWindow() {
     hasShadow: true,
     resizable: true,
     backgroundColor: '#00000000',
-    title: 'OCEAN',
+    title: 'HUMERA TRAVELS',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload-ui.js'),
@@ -947,20 +974,20 @@ function createControlWindow() {
     try {
       positionControlShellForUi(controlWindow);
     } catch (err) {
-      console.error('[Ocean] position toolbar failed', err);
+      console.error('[HUMERA] position toolbar failed', err);
     }
     if (!controlWindow.isVisible()) controlWindow.show();
     controlWindow.focus();
-    console.log('[Ocean] Control window shown', controlWindow.getBounds());
+    console.log('[HUMERA] Control window shown', controlWindow.getBounds());
   };
 
   controlWindow.once('ready-to-show', reveal);
   controlWindow.webContents.once('did-finish-load', () => {
-    console.log('[Ocean] Control UI loaded');
+    console.log('[HUMERA] Control UI loaded');
     reveal();
   });
   controlWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
-    console.error('[Ocean] Control UI failed to load', code, desc, url);
+    console.error('[HUMERA] Control UI failed to load', code, desc, url);
     reveal();
   });
   // Failsafe: never stay invisible
@@ -969,7 +996,7 @@ function createControlWindow() {
   controlWindow.loadFile(path.join(__dirname, 'index.html'), {
     query: { view: 'toolbar' },
   }).catch((err) => {
-    console.error('[Ocean] loadFile failed', err);
+    console.error('[HUMERA] loadFile failed', err);
     reveal();
   });
 
@@ -983,15 +1010,11 @@ function createControlWindow() {
 
 
 app.whenReady().then(async () => {
-  app.setName('OCEAN');
+  app.setName('HUMERA TRAVELS');
   // MUST run before preload generate — UA/sec-ch-ua must match installed Chrome
   const ver = syncChromeVersionFromSystem();
-  try {
-    require('./stealth-preload-build').writeStealthPreload();
-    console.log('[Ocean Stealth] frame preload generated for Chrome', ver.full || SPOOF_CHROME_MAJOR);
-  } catch (e) {
-    console.warn('[Ocean Stealth] preload generate failed', e.message);
-  }
+  // Generated into userData (writable) BEFORE it is registered with session-manager below.
+  stealthPreloadPath = generateStealthPreloadInUserData(ver);
 
   chromeUA = getChromeUserAgent();
   app.userAgentFallback = chromeUA;
@@ -1000,14 +1023,14 @@ app.whenReady().then(async () => {
   session.defaultSession.setUserAgent(chromeUA);
 
   await profileStore.init();
-  console.log('[Ocean] SQLite DB:', profileStore.getDbPath());
+  console.log('[HUMERA] SQLite DB:', profileStore.getDbPath());
   console.log(
-    '[Ocean] Spoof Chrome UA:',
+    '[HUMERA] Spoof Chrome UA:',
     chromeUA,
     `| engine Chromium ${process.versions.chrome} → public v${SPOOF_CHROME_MAJOR}`
   );
-  console.log('[Ocean] System Chrome path:', sessionManager.findChromePath() || '(not found — Electron fallback)');
-  console.log('[Ocean] Brave path:', sessionManager.findBravePath() || '(not found)');
+  console.log('[HUMERA] System Chrome path:', sessionManager.findChromePath() || '(not found — Electron fallback)');
+  console.log('[HUMERA] Brave path:', sessionManager.findBravePath() || '(not found)');
 
   sessionManager.configure({
     getControlWindow: () => controlWindow,
@@ -1017,26 +1040,28 @@ app.whenReady().then(async () => {
     emitPanelQr,
     emitPanelQrHide,
     onOceanApiSuccess: handleOceanApiBookingSuccess,
+    // Resolved userData path of the generated stealth preload ('' if generation failed)
+    stealthPreloadPath,
   });
 
   oceanUpdater.registerUpdaterIpc();
 
-  console.log('[OCEAN UPDATER] Checking for updates before startup…');
+  console.log('[HUMERA UPDATER] Checking for updates before startup…');
   const updateResult = await oceanUpdater.checkAndOfferUpdate().catch((e) => {
-    console.warn('[OCEAN UPDATER]', e?.message || e);
+    console.warn('[HUMERA UPDATER]', e?.message || e);
     return { update: false, error: e?.message || String(e) };
   });
   if (updateResult?.started) {
-    console.log('[OCEAN UPDATER] Update in progress — app will restart');
+    console.log('[HUMERA UPDATER] Update in progress — app will restart');
     return;
   }
 
-  console.log('[Ocean] License gate…');
-  await runLicenseGate();
+  console.log('[HUMERA] Phase 1 local startup — opening main app (no license server)');
+  startLocalApp();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      if (licenseUnlocked || SKIP_LICENSE) openMainApp();
+      if (isMainAppAuthorized()) openMainApp();
       else createLicenseWindow();
     }
   });
@@ -1340,13 +1365,13 @@ function createTicketPanelWindow(journeyId, pairIndex) {
     ticketPanelWindows.delete(key);
     releasePairCredential(journeyId, pi);
     Promise.resolve(sessionManager.stopRunsForPair(journeyId, pi)).catch((e) => {
-      console.warn('[Ocean] stop on panel close failed', e.message || e);
+      console.warn('[HUMERA] stop on panel close failed', e.message || e);
     });
     positionTicketPanels(journeyId);
     refreshAllTicketPanels();
   });
   win.loadFile(path.join(__dirname, 'ticket-panel.html')).catch((err) => {
-    console.error('[Ocean] ticket panel load failed', err);
+    console.error('[HUMERA] ticket panel load failed', err);
   });
 
   return { ok: true, pairIndex: pi };
@@ -1747,7 +1772,7 @@ ipcMain.on('ocean:get-stealth-source', (event) => {
 ipcMain.on('irctc:preload-ready', (_event, payload) => {
   const sessionId = payload && payload.sessionId;
   console.log(
-    '[Ocean] IRCTC preload ready:',
+    '[HUMERA] IRCTC preload ready:',
     sessionId || '(no sessionId)',
     payload && payload.href ? payload.href : ''
   );
@@ -1850,7 +1875,7 @@ ipcMain.handle('direct-book:run', async (_e, payload) => {
       }
     }
   } catch (e) {
-    console.warn('[Ocean] cookie harvest for Direct Host:', e.message || e);
+    console.warn('[HUMERA] cookie harvest for Direct Host:', e.message || e);
   }
 
   const onStatus = (msg) => {
@@ -1967,7 +1992,7 @@ ipcMain.handle('test-phonepe:run', async (_e, payload) => {
 
 ipcMain.on('action-click', async (_event, payload) => {
   if (!payload?.sessionId || payload.x == null || payload.y == null) {
-    console.warn('[Ocean] action-click rejected: sessionId/x/y required');
+    console.warn('[HUMERA] action-click rejected: sessionId/x/y required');
     return;
   }
   const page = requireChromePage(payload.sessionId);
@@ -1991,7 +2016,7 @@ ipcMain.on('action-click', async (_event, payload) => {
         clickCount: 1,
       });
     } catch (e) {
-      console.warn('[Ocean] action-click chrome failed', e.message);
+      console.warn('[HUMERA] action-click chrome failed', e.message);
     }
     return;
   }
@@ -2000,13 +2025,13 @@ ipcMain.on('action-click', async (_event, payload) => {
   try {
     await inputEngine.clickAt(win.webContents, payload.x, payload.y);
   } catch (e) {
-    console.warn('[Ocean] action-click failed', e.message);
+    console.warn('[HUMERA] action-click failed', e.message);
   }
 });
 
 ipcMain.on('action-type', async (_event, payload) => {
   if (!payload?.sessionId) {
-    console.warn('[Ocean] action-type rejected: sessionId required');
+    console.warn('[HUMERA] action-type rejected: sessionId required');
     return;
   }
   const win = requireSessionWindow(payload.sessionId);
@@ -2014,6 +2039,6 @@ ipcMain.on('action-type', async (_event, payload) => {
   try {
     await inputEngine.typeText(win.webContents, payload.text ?? '');
   } catch (e) {
-    console.warn('[Ocean] action-type failed', e.message);
+    console.warn('[HUMERA] action-type failed', e.message);
   }
 });
