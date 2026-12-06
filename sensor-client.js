@@ -1,24 +1,26 @@
 /**
  * Sensor queue — api.startstoken.com
- * userId = license key (e.g. OCEAN1).
+ * userId precedence: explicit argument > OCEAN_SENSOR_USER env > persistent installation ID
+ * (installation-id.js). License keys are never used or sent as the sensor user ID, and there
+ * is no shared fallback ID.
+ * NOTE: the remote sensor service must associate/provision an installation ID before its
+ * queue returns sensors for it.
  *
  * APP session policy (see app-pair-session):
  *  - login start → newconsume once → cache on sess.sensor
  *  - success path → reuse cache (no newconsume)
  *  - retry / fail (high load, unable, 510, …) → newconsume → replace cache
  */
-const LICENSE_URL_USER = process.env.OCEAN_SENSOR_USER || null;
+const ENV_SENSOR_USER = process.env.OCEAN_SENSOR_USER || null;
 const BASE = process.env.OCEAN_SENSOR_BASE || 'https://api.startstoken.com';
 
 function resolveUserId(explicit) {
   if (explicit) return String(explicit).trim();
-  if (LICENSE_URL_USER) return String(LICENSE_URL_USER).trim();
-  try {
-    const licenseGate = require('./license-gate');
-    const saved = licenseGate.getSavedLicense();
-    if (saved.key) return saved.key;
-  } catch (_) {}
-  return 'OCEAN1';
+  if (ENV_SENSOR_USER) return String(ENV_SENSOR_USER).trim();
+  // Persistent per-installation ID (owned, generated and stored by installation-id.js).
+  // Synchronous; the same value on every call. Deliberately no silent fallback ID.
+  const { getInstallationId } = require('./installation-id');
+  return getInstallationId();
 }
 
 async function getJson(url) {
