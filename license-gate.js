@@ -3,17 +3,19 @@
 /**
  * license-gate.js — HUMERA TRAVELS
  *
- * Readable Phase 1 / Phase 2 licensing compatibility module (CommonJS).
+ * Licensing compatibility module (CommonJS, Electron main process only).
  *
- * PHASE 1 (current): the app starts locally from main.js (startLocalApp). Nothing in this
- *   module runs at import time, contacts a server, auto-activates a saved license, or polls.
- *
- * PHASE 2 (future): your own licensing website/API plugs in through setLicenseProvider().
- *   Until a provider is registered, verifyLicense() FAILS CLOSED
- *   (ok: false, reason: 'license_api_not_configured'). It never approves a key by itself.
- *
- * No license key is ever written to a log. No private keys or universal keys live here.
- * Installation identity (installation-id.js) is a separate concept from license identity.
+ * - Nothing here runs at import time, contacts a server, auto-activates a saved license,
+ *   or polls. The HTTP client lives in license-api.js and is registered through
+ *   setLicenseProvider().
+ * - verifyLicense() FAILS CLOSED: it approves only when a registered provider returns
+ *   ok === true for the current request. Cached metadata is never proof of authorization.
+ * - The license key is stored encrypted with Electron safeStorage (state format version 2).
+ *   It is never written to disk in plaintext by this module, never logged, and is only
+ *   decrypted inside the main process. Legacy plaintext state (version 1) is migrated
+ *   safely; see migratePlaintextState().
+ * - Installation identity (installation-id.js) is a separate concept from license identity.
+ *   This module never generates, changes or resets it.
  */
 
 const fs = require('fs');
@@ -21,26 +23,39 @@ const path = require('path');
 const crypto = require('crypto');
 
 const STATE_FILE_NAME = 'license-state.json';
-const STATE_VERSION = 1;
+const STATE_VERSION = 2; // 1 = legacy plaintext `key`; 2 = `keyEnc` (safeStorage, base64)
+const STATE_ENCRYPTION = 'safeStorage';
 const PROVIDER_TIMEOUT_MS = 20000;
 const LOG_PREFIX = '[HUMERA License]';
 
 const CODE_NOT_CONFIGURED = 'NOT_CONFIGURED';
 const REASON_NOT_CONFIGURED = 'license_api_not_configured';
 
+const ERR_SAFE_STORAGE_UNAVAILABLE = 'SAFE_STORAGE_UNAVAILABLE';
+const ERR_STATE_VERIFY_FAILED = 'STATE_VERIFY_FAILED';
+
 /**
  * Legacy constant kept so existing `require('./license-gate').LICENSE_URL` readers do not
- * crash. The old vendor URL is intentionally NOT carried over; Phase 2 configures its own.
+ * crash. The real endpoint is configured in license-api.js.
  */
 const LICENSE_URL = '';
 
 /** @type {null | ((req: { key: string, name: string, machine: string, uuid: string }) => Promise<object>)} */
 let licenseProvider = null;
 
+const warnedOnce = new Set();
+
 /* ───────────────────────── helpers ───────────────────────── */
 
+/** Logs a short message. Callers must never pass license keys or installation IDs. */
 function warn(message) {
   console.warn(`${LOG_PREFIX} ${message}`);
+}
+
+function warnOnce(id, message) {
+  if (warnedOnce.has(id)) return;
+  warnedOnce.add(id);
+  warn(message);
 }
 
 function toTrimmedString(value) {
@@ -58,6 +73,12 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function makeError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
 function getUserDataDir() {
   const { app } = require('electron');
   const dir = app.getPath('userData');
@@ -73,8 +94,65 @@ function getStateFilePath() {
   return file;
 }
 
-/** Temp file + fsync + rename, so a crash never leaves a partial JSON file. */
-function writeJsonAtomic(file, data) {
+/* ───────────────────────── safeStorage ───────────────────────── */
+
+function getSafeStorage() {
+  try {
+    const { safeStorage } = require('electron');
+    return safeStorage || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * True only when safeStorage can really protect data. On Linux the "basic_text" backend
+ * uses a hard-coded password (effectively plaintext), so it is treated as unavailable.
+ */
+function encryptionAvailable() {
+  try {
+    const ss = getSafeStorage();
+    if (!ss || typeof ss.isEncryptionAvailable !== 'function') return false;
+    if (!ss.isEncryptionAvailable()) return false;
+    if (
+      process.platform === 'linux' &&
+      typeof ss.getSelectedStorageBackend === 'function' &&
+      ss.getSelectedStorageBackend() === 'basic_text'
+    ) {
+      return false;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** @returns {string} base64 of the safeStorage ciphertext. Throws when unavailable. */
+function encryptKey(key) {
+  if (!encryptionAvailable()) {
+    throw makeError(ERR_SAFE_STORAGE_UNAVAILABLE, 'secure storage is not available');
+  }
+  return getSafeStorage().encryptString(key).toString('base64');
+}
+
+/** @returns {string} plaintext key. Throws when unavailable or the data cannot be decrypted. */
+function decryptKey(keyEnc) {
+  if (!encryptionAvailable()) {
+    throw makeError(ERR_SAFE_STORAGE_UNAVAILABLE, 'secure storage is not available');
+  }
+  return getSafeStorage().decryptString(Buffer.from(keyEnc, 'base64'));
+}
+
+/* ───────────────────────── state file I/O ───────────────────────── */
+
+/**
+ * Temp file + fsync + (optional verification of the temp file) + rename, so a crash or a
+ * failed verification never leaves a partial JSON file and never touches the existing file.
+ * @param {string} file
+ * @param {object} data
+ * @param {(written: object) => boolean} [verify] runs on the re-read temp file before rename
+ */
+function writeJsonAtomic(file, data, verify) {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(
@@ -92,6 +170,17 @@ function writeJsonAtomic(file, data) {
     }
     fs.closeSync(fd);
     fd = null;
+
+    if (typeof verify === 'function') {
+      let ok = false;
+      try {
+        ok = verify(JSON.parse(fs.readFileSync(tmp, 'utf8'))) === true;
+      } catch (_) {
+        ok = false;
+      }
+      if (!ok) throw makeError(ERR_STATE_VERIFY_FAILED, 'written state failed verification');
+    }
+
     fs.renameSync(tmp, file);
   } catch (err) {
     if (fd !== null) {
@@ -106,27 +195,128 @@ function writeJsonAtomic(file, data) {
   }
 }
 
-/** @returns {null | { key: string, name: string, leftDays: number|null }} null = no file / unusable */
-function readStateFile() {
+/**
+ * @returns {{ kind: 'missing' } | { kind: 'unreadable' } | { kind: 'ok', doc: object }}
+ */
+function readStateDocument() {
   let raw;
   try {
     raw = fs.readFileSync(getStateFilePath(), 'utf8');
-  } catch (_) {
-    return null;
+  } catch (err) {
+    return err && err.code === 'ENOENT' ? { kind: 'missing' } : { kind: 'unreadable' };
   }
   try {
     const parsed = JSON.parse(raw);
-    if (!isPlainObject(parsed)) return null;
-    return {
-      key: toTrimmedString(parsed.key),
-      name: toTrimmedString(parsed.name),
-      leftDays: toLeftDays(parsed.leftDays),
-    };
+    if (!isPlainObject(parsed)) return { kind: 'unreadable' };
+    return { kind: 'ok', doc: parsed };
   } catch (_) {
-    warn('license-state.json is unreadable; ignoring it');
-    return null;
+    warnOnce('state-unreadable', 'license-state.json is unreadable; ignoring it');
+    return { kind: 'unreadable' };
   }
 }
+
+/** Keeps a copy of an unreadable state file before it is replaced (best effort). */
+function backupUnreadableState() {
+  try {
+    const file = getStateFilePath();
+    if (!fs.existsSync(file)) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.copyFileSync(file, path.join(path.dirname(file), `${STATE_FILE_NAME}.unreadable-${stamp}.bak`));
+  } catch (_) {
+    // best effort
+  }
+}
+
+/** Fields the module understands, read from a state document (either format). */
+function parseStoredFields(doc) {
+  return {
+    keyEnc: typeof doc.keyEnc === 'string' ? doc.keyEnc.trim() : '',
+    legacyKey: toTrimmedString(doc.key),
+    name: toTrimmedString(doc.name),
+    leftDays: toLeftDays(doc.leftDays),
+  };
+}
+
+/**
+ * Builds the next state document. Unrelated fields of the existing document are preserved;
+ * the plaintext `key` field is always dropped.
+ */
+function buildStateDocument(base, fields) {
+  const next = isPlainObject(base) ? { ...base } : {};
+  delete next.key;
+  delete next.keyEnc;
+  delete next.encryption;
+  delete next.cleared;
+  next.version = STATE_VERSION;
+  if (fields.keyEnc) {
+    next.keyEnc = fields.keyEnc;
+    next.encryption = STATE_ENCRYPTION;
+  }
+  next.name = fields.name;
+  next.leftDays = fields.leftDays;
+  next.savedAt = new Date().toISOString();
+  return next;
+}
+
+/** Verification callback: the written file holds no plaintext key and (if expected) decrypts to it. */
+function makeVerifier(expectedKey) {
+  return (written) => {
+    if (!isPlainObject(written) || 'key' in written) return false;
+    if (!expectedKey) return !written.keyEnc;
+    if (typeof written.keyEnc !== 'string' || !written.keyEnc) return false;
+    return decryptKey(written.keyEnc) === expectedKey;
+  };
+}
+
+/* ───────────────────────── legacy migration ───────────────────────── */
+
+/**
+ * Migrates a legacy plaintext state document (version 1: `{ key, name, leftDays }`).
+ *  1. encrypt the key with safeStorage (aborts, touching nothing, if unavailable);
+ *  2. write the new document to a temp file, re-read it and check that it decrypts back
+ *     to the original key and holds no plaintext `key`;
+ *  3. only then atomically rename it over the old file.
+ * On any failure the original file is left exactly as it was.
+ * @returns {boolean} true when the file now uses the encrypted format
+ */
+function migratePlaintextState(doc, fields) {
+  if (!encryptionAvailable()) {
+    warnOnce(
+      'migrate-unavailable',
+      'secure storage unavailable; existing license-state.json left unchanged (re-enter the key if needed)'
+    );
+    return false;
+  }
+  try {
+    const next = buildStateDocument(doc, {
+      keyEnc: encryptKey(fields.legacyKey),
+      name: fields.name,
+      leftDays: fields.leftDays,
+    });
+    next.migratedAt = next.savedAt;
+    writeJsonAtomic(getStateFilePath(), next, makeVerifier(fields.legacyKey));
+    return true;
+  } catch (err) {
+    warn(`could not migrate saved license to encrypted storage (${(err && err.code) || 'UNKNOWN'})`);
+    return false;
+  }
+}
+
+/* ───────────────────────── machine identity ───────────────────────── */
+
+/**
+ * Shape preserved for main.js: { mac, uuid }.
+ * No hardware data is read and nothing is generated here. Both fields carry the persistent
+ * installation ID from installation-id.js (`mac` is a legacy field name that the license UI
+ * displays as the machine value).
+ */
+async function getMachineId() {
+  const { getInstallationId } = require('./installation-id');
+  const id = getInstallationId();
+  return { mac: id, uuid: id };
+}
+
+/* ───────────────────────── saved license ───────────────────────── */
 
 function getProfileStore() {
   try {
@@ -146,30 +336,43 @@ function readLegacyUiState() {
   }
 }
 
-/* ───────────────────────── machine identity ───────────────────────── */
-
-/**
- * Shape preserved for main.js: { mac, uuid }.
- * No hardware data is read. Both fields carry the persistent installation ID
- * (`mac` is a legacy field name that the license UI displays as the machine value).
- */
-async function getMachineId() {
-  const { getInstallationId } = require('./installation-id');
-  const id = getInstallationId();
-  return { mac: id, uuid: id };
+/** Decrypts a stored key; returns '' (and leaves the file untouched) when that is not possible. */
+function tryDecrypt(keyEnc) {
+  try {
+    return toTrimmedString(decryptKey(keyEnc));
+  } catch (err) {
+    warnOnce(
+      `decrypt-${(err && err.code) || 'failed'}`,
+      `saved license key could not be decrypted (${(err && err.code) || 'UNKNOWN'}); it must be entered again`
+    );
+    return '';
+  }
 }
-
-/* ───────────────────────── saved license ───────────────────────── */
 
 /**
  * Shape preserved for main.js: { key, name, leftDays }.
  * Source order: license-state.json (userData) → legacy profile-store UI state (migrated once).
- * Legacy `licenceLeftDays` is confirmed by main.js; `licenceKey` / `licenceName` are the
- * inferred legacy names and are only used as a read-only fallback.
+ * The key is decrypted here, inside the main process. Do not forward `key` over IPC to a
+ * renderer; use getSavedLicenseInfo() when only presence/metadata is needed.
+ * If the key cannot be decrypted, `key` is '' (so the user is asked to enter it again) and
+ * the state file is left untouched.
  */
 function getSavedLicense() {
-  const stored = readStateFile();
-  if (stored) return stored;
+  const state = readStateDocument();
+
+  if (state.kind === 'ok') {
+    const fields = parseStoredFields(state.doc);
+    if (fields.keyEnc) {
+      return { key: tryDecrypt(fields.keyEnc), name: fields.name, leftDays: fields.leftDays };
+    }
+    if (fields.legacyKey) {
+      // Legacy plaintext (version 1). Try to upgrade the file in place; either way the key
+      // read from the user's own existing file is returned so verification keeps working.
+      migratePlaintextState(state.doc, fields);
+      return { key: fields.legacyKey, name: fields.name, leftDays: fields.leftDays };
+    }
+    return { key: '', name: fields.name, leftDays: fields.leftDays };
+  }
 
   const ui = readLegacyUiState();
   const legacy = {
@@ -179,23 +382,43 @@ function getSavedLicense() {
   };
 
   if (legacy.key || legacy.name || legacy.leftDays !== null) {
-    try {
-      writeJsonAtomic(getStateFilePath(), {
-        version: STATE_VERSION,
-        ...legacy,
-        savedAt: new Date().toISOString(),
-        migratedFromLegacy: true,
-      });
-    } catch (_) {
-      warn('could not persist migrated license data; using legacy values in memory');
+    if (legacy.key && !encryptionAvailable()) {
+      warnOnce(
+        'legacy-ui-unavailable',
+        'secure storage unavailable; legacy license data not persisted (using it in memory only)'
+      );
+    } else {
+      try {
+        if (state.kind === 'unreadable') backupUnreadableState();
+        const next = buildStateDocument(
+          { migratedFromLegacy: true },
+          { keyEnc: legacy.key ? encryptKey(legacy.key) : '', name: legacy.name, leftDays: legacy.leftDays }
+        );
+        writeJsonAtomic(getStateFilePath(), next, makeVerifier(legacy.key));
+      } catch (_) {
+        warn('could not persist migrated license data; using legacy values in memory');
+      }
     }
   }
   return legacy;
 }
 
 /**
+ * Same data as getSavedLicense() without the key: { hasKey, name, leftDays }.
+ * Safe to hand to a renderer.
+ */
+function getSavedLicenseInfo() {
+  const { key, name, leftDays } = getSavedLicense();
+  return { hasKey: Boolean(key), name, leftDays };
+}
+
+/**
  * Persists license metadata to userData (and mirrors the two UI-state fields main.js reads
- * for the news fallback). Returns the saved { key, name, leftDays }.
+ * for the news fallback). The key is encrypted with safeStorage before anything is written.
+ * Returns the saved { key, name, leftDays }.
+ *
+ * Throws (with `code` 'SAFE_STORAGE_UNAVAILABLE') when a key must be stored but secure
+ * storage is unavailable. In that case nothing is written and any existing state is kept.
  * @param {{ key?: string, name?: string, leftDays?: number|string|null, news?: any }} data
  */
 function saveLicense(data = {}) {
@@ -204,11 +427,19 @@ function saveLicense(data = {}) {
     name: toTrimmedString(data.name),
     leftDays: toLeftDays(data.leftDays),
   };
-  writeJsonAtomic(getStateFilePath(), {
-    version: STATE_VERSION,
-    ...saved,
-    savedAt: new Date().toISOString(),
-  });
+
+  // Encrypt first: if this fails, the existing state file has not been touched.
+  const keyEnc = saved.key ? encryptKey(saved.key) : '';
+
+  const state = readStateDocument();
+  if (state.kind === 'unreadable') backupUnreadableState();
+  const base = state.kind === 'ok' ? state.doc : {};
+
+  writeJsonAtomic(
+    getStateFilePath(),
+    buildStateDocument(base, { keyEnc, name: saved.name, leftDays: saved.leftDays }),
+    makeVerifier(saved.key)
+  );
 
   try {
     const store = getProfileStore();
@@ -226,18 +457,17 @@ function saveLicense(data = {}) {
 
 /**
  * Clears the saved license. An empty state file is written (rather than deleted) so legacy
- * UI-state values are not migrated back in. Legacy values themselves are left untouched.
+ * UI-state values are not migrated back in. Unrelated fields of the state file are kept, and
+ * legacy UI-state values themselves are left untouched. Needs no encryption.
  */
 function clearLicense() {
   try {
-    writeJsonAtomic(getStateFilePath(), {
-      version: STATE_VERSION,
-      key: '',
-      name: '',
-      leftDays: null,
-      savedAt: new Date().toISOString(),
-      cleared: true,
-    });
+    const state = readStateDocument();
+    if (state.kind === 'unreadable') backupUnreadableState();
+    const base = state.kind === 'ok' ? state.doc : {};
+    const next = buildStateDocument(base, { keyEnc: '', name: '', leftDays: null });
+    next.cleared = true;
+    writeJsonAtomic(getStateFilePath(), next, makeVerifier(''));
     return { ok: true };
   } catch (err) {
     warn(`could not clear saved license (${(err && err.code) || 'UNKNOWN'})`);
@@ -245,10 +475,10 @@ function clearLicense() {
   }
 }
 
-/* ───────────────────────── Phase 2 integration point ───────────────────────── */
+/* ───────────────────────── provider integration ───────────────────────── */
 
 /**
- * Registers the Phase 2 verifier (your website/API client, written in a separate file).
+ * Registers the verifier (the API client in license-api.js).
  *
  * Provider contract (internal to this app, NOT a server schema):
  *   async ({ key, name, machine, uuid }) => ({
@@ -269,13 +499,21 @@ function setLicenseProvider(provider) {
 
 function normalizeOutcome(outcome) {
   if (!isPlainObject(outcome)) {
-    return { ok: false, code: 'BAD_PROVIDER_RESULT', reason: 'license_provider_invalid_result', raw: null };
+    return {
+      ok: false,
+      code: 'BAD_PROVIDER_RESULT',
+      reason: 'license_provider_invalid_result',
+      rejected: false,
+      raw: null,
+    };
   }
   const ok = outcome.ok === true; // strict: truthy strings/numbers do not approve
   return {
     ok,
     code: outcome.code !== undefined ? outcome.code : ok ? 'OK' : 'DENIED',
     reason: ok ? '' : toTrimmedString(outcome.reason) || 'license_denied',
+    // Passed through exactly as the provider reports it; this module never upgrades an
+    // unknown or transient failure to a definitive rejection.
     rejected: !ok && outcome.rejected === true,
     raw: isPlainObject(outcome.raw) ? outcome.raw : null,
   };
@@ -313,8 +551,8 @@ function isRejectedLicense(result) {
 }
 
 /**
- * Preserved result shape: { ok, code, reason, machine, raw }.
- * Fails closed unless a registered provider explicitly returns ok === true.
+ * Preserved result shape: { ok, code, reason, machine, raw } (+ rejected: true on definitive denial).
+ * Fails closed unless a registered provider explicitly returns ok === true for this request.
  * @param {{ key?: string, name?: string }} [input]
  */
 async function verifyLicense(input = {}) {
@@ -325,9 +563,13 @@ async function verifyLicense(input = {}) {
     return { ok: false, code: CODE_NOT_CONFIGURED, reason: REASON_NOT_CONFIGURED, machine, raw: null };
   }
 
-  const saved = getSavedLicense();
-  const key = toTrimmedString(input && input.key) || saved.key;
-  const name = input && input.name !== undefined ? toTrimmedString(input.name) : saved.name;
+  // Read (and decrypt) saved data only when it is actually needed.
+  let savedCache = null;
+  const saved = () => savedCache || (savedCache = getSavedLicense());
+
+  const inputKey = toTrimmedString(input && input.key);
+  const key = inputKey || saved().key;
+  const name = input && input.name !== undefined ? toTrimmedString(input.name) : saved().name;
   if (!key) {
     return { ok: false, code: 'MISSING_KEY', reason: 'license_key_required', machine, raw: null };
   }
@@ -339,6 +581,7 @@ async function verifyLicense(input = {}) {
     try {
       saveLicense({ key, name, leftDays: raw.leftDays, news: raw.News });
     } catch (err) {
+      // Verification succeeded; only persistence failed (e.g. secure storage unavailable).
       warn(`license verified but could not be saved (${(err && err.code) || 'UNKNOWN'})`);
     }
   }
@@ -418,6 +661,7 @@ function buildNewsPayload(raw) {
 module.exports = {
   LICENSE_URL,
   getSavedLicense,
+  getSavedLicenseInfo,
   saveLicense,
   clearLicense,
   isRejectedLicense,
