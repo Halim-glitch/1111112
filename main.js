@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, screen, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, session, screen, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const {
@@ -15,6 +15,7 @@ const inputEngine = require('./input-engine');
 const chromeRunner = require('./chrome-runner');
 const directBookingHost = require('./direct-booking-host');
 const licenseGate = require('./license-gate');
+const { createLicenseProvider } = require('./license-api');
 const supportLinks = require('./support-links');
 const oceanUpdater = require('./ocean-updater');
 const {
@@ -28,6 +29,17 @@ const {
   clampSize,
   getModalBounds,
 } = require('./window-layout');
+
+/**
+ * Register the live HMR license provider (HTTP lives in license-api.js, main process only).
+ * Done at module load, before any window — and therefore any activation or verification
+ * request — can exist. The version getter is lazy, so it is safe before app 'ready'.
+ */
+licenseGate.setLicenseProvider(
+  createLicenseProvider({
+    getAppVersion: () => app.getVersion(),
+  })
+);
 
 /** App / shortcut / taskbar icon (build/icon.ico preferred). */
 function getAppIconPath() {
@@ -57,10 +69,14 @@ let phonePeTestWindow = null;
 let licenseWindow = null;
 /** @type {import('electron').BrowserWindow | null} */
 let newsWindow = null;
+/** True only after a successful LIVE server verification in this launch. */
 let licenseUnlocked = false;
-/** Phase 1: set once local startup has authorised the main app (no license server involved). */
-let localModeActive = false;
 let mainAppOpened = false;
+/** license:activate is running (blocks double submits). */
+let activationInFlight = false;
+/** A definitive rejection arrived while booking runs are open: lock once they finish. */
+let licenseLockPending = false;
+let licenseLockTimer = null;
 /** Absolute path of the generated stealth preload (under userData); '' if generation failed. */
 let stealthPreloadPath = '';
 /** @type {null | { news: object, leftDays: number|null, appVersion: string }} */
@@ -70,11 +86,12 @@ let pendingNewsPayload = null;
 const TEST_PHONEPE_START = process.argv.includes('--test-phonepe-start');
 
 /**
- * The main app may open in Phase 1 local mode, or after a successful
- * Phase 2 license verification (license:activate). No CLI/env bypass exists.
+ * The main app may open only after a successful live license verification
+ * (startup auto-verify of the saved key, or license:activate). There is no
+ * local-mode, CLI or env bypass, and cached data never authorises the app.
  */
 function isMainAppAuthorized() {
-  return localModeActive || licenseUnlocked;
+  return licenseUnlocked;
 }
 
 /** @type {Map<string, import('electron').BrowserWindow>} */
@@ -854,7 +871,7 @@ function createLicenseWindow() {
   });
   licenseWindow.on('closed', () => {
     licenseWindow = null;
-    if (!licenseUnlocked && !localModeActive) {
+    if (!licenseUnlocked) {
       // User closed license without unlock → quit
       app.quit();
     }
@@ -865,27 +882,204 @@ function createLicenseWindow() {
   return licenseWindow;
 }
 
+/* ───────────────────────── license gate (startup + lock) ───────────────────────── */
+
+/** Short, single-line, bounded text for dialogs. Provider reasons never contain the key. */
+function shortReason(result) {
+  const r = String((result && result.reason) || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return r ? r.slice(0, 300) : 'unknown';
+}
+
+function showLicenseNotice(type, message, detail) {
+  return dialog
+    .showMessageBox({
+      type,
+      title: 'HUMERA TRAVELS',
+      message,
+      detail,
+      buttons: ['OK'],
+      defaultId: 0,
+      noLink: true,
+    })
+    .catch(() => {});
+}
+
+/** Number of open booking runs (listRuns = open sessions, as used by irctc:get-status). */
+function activeRunCount() {
+  try {
+    return (sessionManager.listRuns() || []).length;
+  } catch (_) {
+    return 0;
+  }
+}
+
 /**
- * PHASE 2 ENTRY POINT — intentionally NOT called during Phase 1.
- * Shows the license activation window; license:activate (below) then calls
- * licenseGate.verifyLicense() and, on success, openNewsOrMain().
- * To enable in Phase 2, call this instead of startLocalApp() in app.whenReady().
+ * Locks the app and asks for re-authentication. Only called when no booking run is open.
+ * The license window is created FIRST so closing the other windows never triggers
+ * window-all-closed → quit.
+ */
+function enforceLicenseLock(result) {
+  if (licenseLockTimer) {
+    clearInterval(licenseLockTimer);
+    licenseLockTimer = null;
+  }
+  licenseLockPending = false;
+  licenseUnlocked = false;
+  mainAppOpened = false;
+  pendingNewsPayload = null;
+
+  createLicenseWindow();
+
+  closeNewsWindow();
+  for (const jid of listOpenJourneyIdsInOrder()) {
+    closeTicketPanelsFor(jid);
+  }
+  closeModalShell();
+  if (controlWindow && !controlWindow.isDestroyed()) {
+    try {
+      controlWindow.close();
+    } catch (_) {}
+  }
+
+  if (result) {
+    showLicenseNotice(
+      'warning',
+      'Your license is no longer valid.',
+      `${shortReason(result)}\n\nEnter a valid license key to continue.`
+    );
+  }
+}
+
+/**
+ * A live refresh returned a DEFINITIVE rejection (never called for temporary errors).
+ * The app is marked locked right away. If booking runs are open, the visible lock is
+ * deferred until they finish so an in-progress booking/payment is not cut off.
+ */
+function handleDefinitiveRejection(result) {
+  licenseUnlocked = false;
+  if (licenseLockPending) return;
+  if (activeRunCount() === 0) {
+    enforceLicenseLock(result);
+    return;
+  }
+  licenseLockPending = true;
+  showLicenseNotice(
+    'warning',
+    'Your license is no longer valid.',
+    `${shortReason(result)}\n\nThe app will lock when your current booking run(s) finish. Please complete or stop them.`
+  );
+  licenseLockTimer = setInterval(() => {
+    if (activeRunCount() === 0) enforceLicenseLock(null);
+  }, 2000);
+}
+
+/** While a lock is pending, new booking runs are refused (existing runs are untouched). */
+function lockPendingGuard() {
+  return licenseLockPending
+    ? { ok: false, error: 'License is no longer valid. Finish the current runs; the app will then lock.' }
+    : null;
+}
+
+/**
+ * STARTUP LICENSE GATE (replaces the old Phase 1 local startup).
+ *  - No saved key            → license activation window; main app stays closed.
+ *  - Saved key               → verified against the live server on EVERY launch.
+ *      valid                 → unlock → openNewsOrMain(result.raw)
+ *      definitive rejection  → stay locked → license activation window (+ notice)
+ *      temporary failure     → retryable connection error (Retry / Quit); stay locked
+ * Cached leftDays / expiry / earlier successes never unlock the app.
  */
 async function runLicenseGate() {
-  // Saved key is only a pre-fill; the user always activates explicitly.
-  createLicenseWindow();
+  licenseUnlocked = false;
+  mainAppOpened = false;
+
+  let saved = { key: '', name: '' };
+  try {
+    saved = licenseGate.getSavedLicense() || saved;
+  } catch (_) {
+    console.warn('[HUMERA License] could not read saved license');
+  }
+  const savedKey = String(saved.key || '').trim();
+  if (!savedKey) {
+    createLicenseWindow();
+    return;
+  }
+
+  for (;;) {
+    let result;
+    try {
+      result = await licenseGate.verifyLicense({ key: savedKey, name: saved.name });
+    } catch (_) {
+      result = { ok: false, code: 'VERIFY_ERROR', reason: 'license_verification_error' };
+    }
+
+    if (result && result.ok === true) {
+      licenseUnlocked = true;
+      openNewsOrMain(result.raw);
+      return;
+    }
+
+    if (licenseGate.isRejectedLicense(result)) {
+      await showLicenseNotice(
+        'warning',
+        'Your license could not be accepted.',
+        `${shortReason(result)}\n\nPlease enter a valid license key.`
+      );
+      createLicenseWindow();
+      return;
+    }
+
+    // Temporary failure: retryable, never treated as an invalid license.
+    const choice = await dialog
+      .showMessageBox({
+        type: 'error',
+        title: 'HUMERA TRAVELS',
+        message: 'Unable to verify your license right now.',
+        detail: `${shortReason(result)}\n\nCheck your internet connection and try again.`,
+        buttons: ['Retry', 'Quit'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+      })
+      .catch(() => ({ response: 1 }));
+    if (choice.response !== 0) {
+      app.quit();
+      return;
+    }
+  }
 }
 
-/**
- * PHASE 1 LOCAL STARTUP — opens the main interface directly.
- * No license window, no license key, no license-server request.
- */
-function startLocalApp() {
-  localModeActive = true;
-  openMainApp();
+/* ───────────────────────── IPC sender validation ───────────────────────── */
+
+/** True only for the license window's own top-level frame. */
+function isLicenseWindowSender(event) {
+  const win = licenseWindow;
+  if (!win || win.isDestroyed()) return false;
+  if (!event || event.sender !== win.webContents) return false;
+  try {
+    if (event.senderFrame && event.senderFrame.parent) return false;
+  } catch (_) {}
+  return true;
 }
 
-ipcMain.handle('license:bootstrap', async () => {
+/** True for the app's own UI windows (toolbar, modal, news) — used for About/refresh. */
+function isAppUiSender(event) {
+  if (!event) return false;
+  return [controlWindow, modalWindow, newsWindow].some(
+    (w) => w && !w.isDestroyed() && event.sender === w.webContents
+  );
+}
+
+function boundedText(value, max) {
+  return typeof value === 'string' ? value.slice(0, max) : undefined;
+}
+
+ipcMain.handle('license:bootstrap', async (event) => {
+  if (!isLicenseWindowSender(event)) {
+    return { ok: false, machine: '', error: 'forbidden_sender' };
+  }
   try {
     const info = await licenseGate.getMachineId();
     const saved = licenseGate.getSavedLicense();
@@ -901,28 +1095,39 @@ ipcMain.handle('license:bootstrap', async () => {
   }
 });
 
-ipcMain.handle('license:activate', async (_e, payload) => {
-  const result = await licenseGate.verifyLicense({
-    key: payload?.key,
-    name: payload?.name,
-  });
-  if (result.ok) {
-    licenseUnlocked = true;
-    closeLicenseWindow();
-    openNewsOrMain(result.raw);
-  } else {
-    licenseUnlocked = false;
-    mainAppOpened = false;
+ipcMain.handle('license:activate', async (event, payload) => {
+  if (!isLicenseWindowSender(event)) {
+    return { ok: false, code: 'FORBIDDEN', reason: 'forbidden_sender', machine: '', hasNews: false };
   }
-  return {
-    ok: result.ok,
-    code: result.code,
-    reason: result.reason,
-    machine: result.machine,
-    leftDays: result.raw?.leftDays,
-    appVersion: result.raw?.appVersion,
-    hasNews: hasNewsContent(licenseGate.buildNewsPayload(result.raw)),
-  };
+  if (activationInFlight) {
+    return { ok: false, code: 'BUSY', reason: 'activation_in_progress', machine: '', hasNews: false };
+  }
+  activationInFlight = true;
+  try {
+    const result = await licenseGate.verifyLicense({
+      key: boundedText(payload?.key, 512),
+      name: boundedText(payload?.name, 256),
+    });
+    if (result.ok) {
+      licenseUnlocked = true;
+      closeLicenseWindow();
+      openNewsOrMain(result.raw);
+    } else {
+      licenseUnlocked = false;
+      mainAppOpened = false;
+    }
+    return {
+      ok: result.ok,
+      code: result.code,
+      reason: result.reason,
+      machine: result.machine,
+      leftDays: result.raw?.leftDays,
+      appVersion: result.raw?.appVersion,
+      hasNews: hasNewsContent(licenseGate.buildNewsPayload(result.raw)),
+    };
+  } finally {
+    activationInFlight = false;
+  }
 });
 
 ipcMain.handle('news:get', () => pendingNewsPayload || licenseGate.buildNewsPayload({
@@ -930,9 +1135,12 @@ ipcMain.handle('news:get', () => pendingNewsPayload || licenseGate.buildNewsPayl
   leftDays: profileStore.getUiState()?.licenceLeftDays,
 }));
 
-ipcMain.handle('news:ack', () => {
+ipcMain.handle('news:ack', (event) => {
   if (!isMainAppAuthorized()) {
     return { ok: false, reason: 'license_required' };
+  }
+  if (!newsWindow || newsWindow.isDestroyed() || event.sender !== newsWindow.webContents) {
+    return { ok: false, reason: 'forbidden_sender' };
   }
   pendingNewsPayload = null;
   mainAppOpened = true;
@@ -941,7 +1149,10 @@ ipcMain.handle('news:ack', () => {
   return { ok: true };
 });
 
-ipcMain.handle('license:quit', () => {
+ipcMain.handle('license:quit', (event) => {
+  if (!isLicenseWindowSender(event)) {
+    return { ok: false, reason: 'forbidden_sender' };
+  }
   app.quit();
   return { ok: true };
 });
@@ -1056,8 +1267,15 @@ app.whenReady().then(async () => {
     return;
   }
 
-  console.log('[HUMERA] Phase 1 local startup — opening main app (no license server)');
-  startLocalApp();
+  console.log('[HUMERA] License gate — verifying license before opening the main app');
+  try {
+    await runLicenseGate();
+  } catch (err) {
+    // Fail closed: any unexpected error leaves the app locked behind the license window.
+    console.error('[HUMERA License] startup gate error', (err && err.code) || 'UNKNOWN');
+    licenseUnlocked = false;
+    createLicenseWindow();
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1073,7 +1291,10 @@ app.on('window-all-closed', () => {
   }
 });
 
-ipcMain.handle('license:get-about', () => {
+ipcMain.handle('license:get-about', (event) => {
+  if (!isAppUiSender(event)) {
+    return { key: '', leftDays: null, version: app.getVersion() };
+  }
   const saved = licenseGate.getSavedLicense();
   return {
     key: saved.key || '',
@@ -1082,14 +1303,21 @@ ipcMain.handle('license:get-about', () => {
   };
 });
 
-ipcMain.handle('license:refresh-about', async () => {
+ipcMain.handle('license:refresh-about', async (event) => {
+  if (!isAppUiSender(event)) {
+    return { ok: false, key: '', leftDays: null, version: app.getVersion(), reason: 'forbidden_sender' };
+  }
   const saved = licenseGate.getSavedLicense();
   if (!saved.key) {
     return { ok: false, key: '', leftDays: null, version: app.getVersion() };
   }
   const result = await licenseGate.verifyLicense({ key: saved.key });
+  // Definitive rejection → lock / re-authenticate. Temporary errors never lock the app.
+  if (licenseGate.isRejectedLicense(result)) {
+    handleDefinitiveRejection(result);
+  }
   const leftDays = result.raw?.leftDays ?? licenseGate.getSavedLicense().leftDays ?? null;
-  if (leftDays != null && !Number.isNaN(Number(leftDays))) {
+  if (result.ok && leftDays != null && !Number.isNaN(Number(leftDays))) {
     profileStore.setUiState({ licenceLeftDays: String(leftDays) });
   }
   const refreshed = licenseGate.getSavedLicense();
@@ -1465,8 +1693,10 @@ ipcMain.handle('panels:set-ip-choice', (_e, { journeyId, ipMode, proxyId } = {})
   }
 });
 
-ipcMain.handle('panels:launch-run', async (_e, opts) =>
-  sessionManager.createRun({
+ipcMain.handle('panels:launch-run', async (_e, opts) => {
+  const blocked = lockPendingGuard();
+  if (blocked) return blocked;
+  return sessionManager.createRun({
     journeyId: opts?.journeyId,
     credentialId: opts?.credentialId,
     paymentId: opts?.paymentId,
@@ -1478,8 +1708,8 @@ ipcMain.handle('panels:launch-run', async (_e, opts) =>
     quota: opts?.quota || null,
     appLogin: Boolean(opts?.appLogin),
     uiEngine: opts?.uiEngine || null,
-  })
-);
+  });
+});
 
 ipcMain.handle('panels:pt-fare-proceed', (_e, { sessionId, proceed } = {}) =>
   sessionManager.resolvePtFareProceed(sessionId, proceed !== false)
@@ -1691,7 +1921,11 @@ ipcMain.handle('profiles:testProxy', async (_e, payload) => {
 });
 
 // ── Runs ──────────────────────────────────────────────────
-ipcMain.handle('runs:start', (_e, opts) => sessionManager.createRun(opts || {}));
+ipcMain.handle('runs:start', (_e, opts) => {
+  const blocked = lockPendingGuard();
+  if (blocked) return blocked;
+  return sessionManager.createRun(opts || {});
+});
 ipcMain.handle('chrome:find-path', () => ({
   path: sessionManager.findChromePath(),
   bravePath: sessionManager.findBravePath(),
@@ -1715,6 +1949,8 @@ ipcMain.handle('history:booking-full', (_e, { sessionId, fullData } = {}) => {
 
 // Legacy quick-open → starts a run only if profiles selected via opts.session shortcut
 ipcMain.handle('irctc:open', async (_e, opts) => {
+  const blocked = lockPendingGuard();
+  if (blocked) return blocked;
   const ui = profileStore.getUiState();
   const journeyId = opts?.journeyId || ui.selectedJourneyId;
   const credentialId = opts?.credentialId || ui.selectedCredentialId;
