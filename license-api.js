@@ -554,6 +554,10 @@ function createLicenseProvider(options) {
   };
 }
 
+function toTrimmedString(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 async function uploadBookingCapture(input = {}, opts = {}) {
   try {
     const licenseKey = toTrimmedString(input.key);
