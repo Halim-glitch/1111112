@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fetchMyProfile } from '../lib/api';
 import { ROLE_ROUTE_MAP } from '../lib/types';
+import { BrandLogo } from '../components/BrandLogo';
 
 export function AuthCallbackPage() {
   const navigate = useNavigate();
@@ -31,9 +32,8 @@ export function AuthCallbackPage() {
     <div className="cyber-shell" style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
       <div className="cyber-grid-overlay" />
       <div className="glass-card" style={{ padding: 28, maxWidth: 400, textAlign: 'center' }}>
-        <div className="brand-wordmark" style={{ justifyContent: 'center', marginBottom: 10 }}>
-          <span className="brand-badge">HP</span>
-          <span className="brand-gradient-text">HUMERA PRO</span>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+          <BrandLogo height={28} />
         </div>
         <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>{message}</p>
       </div>

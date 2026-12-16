@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { getRememberPreference, setRememberPreference, supabase } from '../lib/supabase';
 import { fetchMyProfile } from '../lib/api';
 import { ROLE_ROUTE_MAP, usernameToAuthEmail } from '../lib/types';
+import { BrandLogo } from '../components/BrandLogo';
 import { SoftwareDownloadSection } from '../components/SoftwareDownloadSection';
 
 export function LoginPage() {
@@ -98,9 +99,8 @@ export function LoginPage() {
         }}
       >
         <div style={{ textAlign: 'center', marginBottom: 22 }}>
-          <div className="brand-wordmark" style={{ justifyContent: 'center', marginBottom: 8 }}>
-            <span className="brand-badge">HP</span>
-            <span className="brand-gradient-text" style={{ fontSize: 22 }}>HUMERA PRO</span>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+            <BrandLogo height={34} />
           </div>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
             Sign in to the Licensing & Distribution Console

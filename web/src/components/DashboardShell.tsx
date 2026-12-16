@@ -3,6 +3,7 @@ import { Eye, EyeOff, KeyRound, LogOut, RefreshCw, ShieldCheck, X } from 'lucide
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { formatUsername, ROLE_LABEL_MAP } from '../lib/types';
+import { BrandLogo } from './BrandLogo';
 
 export interface NavItem {
   id: string;
@@ -73,13 +74,10 @@ export function DashboardShell({
       <div className="dash-layout">
         <aside className="dash-sidebar">
           <div style={{ padding: '6px 8px 12px', borderBottom: '1px solid var(--border-glass)' }}>
-            <div className="brand-wordmark">
-              <span className="brand-badge">HP</span>
-              <div>
-                <div className="brand-gradient-text" style={{ fontSize: 16 }}>HUMERA PRO</div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)', letterSpacing: '0.12em' }}>
-                  LICENSING CONSOLE
-                </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <BrandLogo height={24} />
+              <div style={{ fontSize: 10, color: 'var(--text-muted)', letterSpacing: '0.12em' }}>
+                LICENSING CONSOLE
               </div>
             </div>
           </div>

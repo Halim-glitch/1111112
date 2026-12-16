@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { BrandLogo } from '../components/BrandLogo';
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
@@ -42,9 +43,8 @@ export function ResetPasswordPage() {
     <div className="cyber-shell" style={{ display: 'grid', placeItems: 'center', padding: 20 }}>
       <div className="cyber-grid-overlay" />
       <div className="glass-card glass-card-3d" style={{ width: '100%', maxWidth: 420, padding: 26 }}>
-        <div className="brand-wordmark" style={{ justifyContent: 'center', marginBottom: 14 }}>
-          <span className="brand-badge">HP</span>
-          <span className="brand-gradient-text">HUMERA PRO</span>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+          <BrandLogo height={30} />
         </div>
         <h2 style={{ margin: '0 0 14px', fontSize: 18, textAlign: 'center' }}>Set New Password</h2>
 
