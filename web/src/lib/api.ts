@@ -1,5 +1,15 @@
 import { supabase } from './supabase';
-import type { AppRelease, BranchAnalytics, ImageCapture, KeyLog, LicenseKey, OwnerAnalytics, Profile } from './types';
+import type {
+  AppRelease,
+  BranchAnalytics,
+  ImageCapture,
+  KeyLog,
+  LicenseKey,
+  OwnerAnalytics,
+  PortalNotification,
+  Profile,
+  RolePaymentRate,
+} from './types';
 
 export async function fetchLatestRelease(channel = 'stable'): Promise<AppRelease | null> {
   const { data, error } = await supabase.rpc('get_latest_release', { p_channel: channel });
@@ -120,11 +130,24 @@ export async function fetchAccessibleLicenses(): Promise<LicenseKey[]> {
   return (data ?? []) as LicenseKey[];
 }
 
+export async function checkKeyNameAvailable(keyName: string): Promise<{
+  available: boolean;
+  clean_name: string;
+  reason?: string;
+}> {
+  const { data, error } = await supabase.rpc('check_license_key_name_available', {
+    p_key_name: keyName,
+  });
+  if (error) throw error;
+  return data as { available: boolean; clean_name: string; reason?: string };
+}
+
 export async function generateLicenseKey(input: {
   durationDays: number;
   assignedTo?: string | null;
   startsOnActivation?: boolean;
   maxDevices?: number;
+  keyName?: string | null;
 }) {
   const { data, error } = await supabase.rpc('generate_license_key', {
     p_duration_days: input.durationDays,
@@ -132,12 +155,14 @@ export async function generateLicenseKey(input: {
     p_starts_on_activation: input.startsOnActivation ?? true,
     p_max_devices: input.maxDevices ?? 1,
     p_metadata: {},
+    p_key_name: input.keyName?.trim() || null,
   });
   if (error) throw error;
   return data as {
     id: string;
     license_key: string;
     key_prefix: string;
+    key_name?: string | null;
     status: string;
     duration_days: number;
     starts_on_activation: boolean;
@@ -389,4 +414,113 @@ export async function fetchQuotaLogs() {
     reason: string;
     created_at: string;
   }>;
+}
+
+export async function fetchRolePaymentRates(): Promise<RolePaymentRate[]> {
+  const { data, error } = await supabase
+    .from('role_payment_rates')
+    .select('*')
+    .order('target_role');
+  if (error) throw error;
+  return (data ?? []) as RolePaymentRate[];
+}
+
+export async function saveRolePaymentRates(
+  rates: Array<{
+    target_role: string;
+    rate_per_key: number;
+    currency?: string;
+    billing_cycle?: string;
+    notes?: string;
+  }>,
+  broadcastNotice = true,
+) {
+  const { data, error } = await supabase.rpc('set_role_payment_rates', {
+    p_rates: rates,
+    p_broadcast_notice: broadcastNotice,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchPortalNotifications(onlyActive = true): Promise<PortalNotification[]> {
+  let query = supabase
+    .from('portal_notifications')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (onlyActive) {
+    query = query.eq('is_active', true);
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as PortalNotification[];
+}
+
+export async function sendPortalNotification(input: {
+  title: string;
+  message: string;
+  type: PortalNotification['notification_type'];
+  targetRole?: string | null;
+  targetUserId?: string | null;
+  dueAmount?: number | null;
+  dueDate?: string | null;
+}) {
+  const { data, error } = await supabase.rpc('send_portal_notification', {
+    p_title: input.title,
+    p_message: input.message,
+    p_type: input.type,
+    p_target_role: input.targetRole || null,
+    p_target_user_id: input.targetUserId || null,
+    p_due_amount: input.dueAmount ?? null,
+    p_due_date: input.dueDate || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function togglePortalNotification(id: string, isActive: boolean) {
+  const { data, error } = await supabase.rpc('toggle_portal_notification', {
+    p_id: id,
+    p_is_active: isActive,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchBookingSuccessCaptures(): Promise<ImageCapture[]> {
+  const { data, error } = await supabase
+    .from('image_captures')
+    .select('*')
+    .eq('capture_type', 'booking_success')
+    .order('created_at', { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  return (data ?? []) as ImageCapture[];
+}
+
+export async function getSignedCaptureUrlsBatch(captureIds: string[]): Promise<Record<string, string>> {
+  if (!captureIds.length) return {};
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error('Not authenticated');
+
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+    },
+    body: JSON.stringify({
+      action: 'download_batch',
+      captureIds,
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Could not load signed gallery URLs');
+  }
+  return (body.urls ?? {}) as Record<string, string>;
 }

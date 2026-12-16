@@ -636,6 +636,7 @@ async function verifyLicense(input = {}) {
           machine,
           raw: {
             ...signedLease,
+            News: stateDoc.doc.news || null,
             offlineGraceActive: true,
           },
         };

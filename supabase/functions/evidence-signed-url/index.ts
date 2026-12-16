@@ -10,6 +10,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'text/plain',
 ]);
 const ALLOWED_CAPTURE_TYPES = new Set([
+  'booking_success',
   'verification_screenshot',
   'activation_evidence',
   'failure_evidence',
@@ -48,6 +49,37 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = String(body.action ?? 'download');
+
+  if (action === 'download_batch') {
+    const captureIds = Array.isArray(body.captureIds)
+      ? body.captureIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 40)
+      : [];
+    if (captureIds.length === 0) {
+      return jsonResponse(req, { ok: true, urls: {} }, 200);
+    }
+
+    // RLS on image_captures via userClient enforces branch isolation automatically
+    const { data: captures, error: capListErr } = await userClient
+      .from('image_captures')
+      .select('id, storage_path')
+      .in('id', captureIds);
+
+    if (capListErr) {
+      return jsonResponse(req, { ok: false, error: capListErr.message }, 400);
+    }
+
+    const urls: Record<string, string> = {};
+    for (const c of captures ?? []) {
+      const { data: signed } = await admin.storage
+        .from('humera-license-evidence')
+        .createSignedUrl(c.storage_path, 300);
+      if (signed?.signedUrl) {
+        urls[c.id] = signed.signedUrl;
+      }
+    }
+    return jsonResponse(req, { ok: true, urls }, 200);
+  }
+
   const licenseId = typeof body.licenseId === 'string' ? body.licenseId.trim() : '';
 
   if (!licenseId) {

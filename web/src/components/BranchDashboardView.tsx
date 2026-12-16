@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   GitBranch,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   Sliders,
@@ -27,6 +28,7 @@ import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
+import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 
 export function BranchDashboardView({
   role,
@@ -85,6 +87,7 @@ export function BranchDashboardView({
     { id: 'users', label: childPluralLabel, icon: <Users size={16} /> },
     { id: 'tree', label: 'Downline Tree', icon: <GitBranch size={16} /> },
     { id: 'licenses', label: 'Licenses & Keys', icon: <KeyRound size={16} /> },
+    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
     { id: 'performance', label: 'Branch Performance', icon: <BarChart3 size={16} /> },
     { id: 'activity', label: 'Recent Activity', icon: <Activity size={16} /> },
   ];
@@ -107,6 +110,11 @@ export function BranchDashboardView({
       onTabChange={setActiveTab}
       onRefresh={() => void loadData()}
       refreshing={loading}
+      bannerSummary={{
+        totalKeys: analytics?.licenses.total ?? 0,
+        activeKeys: analytics?.licenses.active ?? 0,
+        availableQuota,
+      }}
     >
       {error && (
         <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>
@@ -318,6 +326,10 @@ export function BranchDashboardView({
         />
       )}
 
+      {activeTab === 'gallery' && (
+        <BookingSuccessGallery licenses={licenses} members={members} />
+      )}
+
       {activeTab === 'performance' && analytics && (
         <section className="glass-card" style={{ padding: 18 }}>
           <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Member-wise Key & Quota Performance</h2>
@@ -344,8 +356,8 @@ export function BranchDashboardView({
                 {members.map((m) => (
                   <tr key={m.id}>
                     <td>
-                      <div style={{ fontWeight: 700 }}>{m.full_name || m.email}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{m.email}</div>
+                      <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
                     </td>
                     <td><span className="pill pill-purple">{ROLE_LABEL_MAP[m.role]}</span></td>
                     <td>{m.quota_limit}</td>
@@ -375,15 +387,38 @@ export function BranchDashboardView({
               <thead>
                 <tr>
                   <th>Event</th>
+                  <th>Actor</th>
+                  <th>Key</th>
                   <th>Device</th>
                   <th>Details</th>
                   <th>Time</th>
                 </tr>
               </thead>
               <tbody>
-                {logs.length === 0 ? (
+                {(analytics?.recent_activity?.length ? analytics.recent_activity : null) ? (
+                  analytics!.recent_activity!.map((a) => (
+                    <tr key={a.id}>
+                      <td><span className="pill pill-cyan">{a.event_type}</span></td>
+                      <td>
+                        <div>{formatUsername(a.actor_email) || 'System'}</div>
+                        {a.actor_role && (
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{ROLE_LABEL_MAP[a.actor_role]}</div>
+                        )}
+                      </td>
+                      <td>
+                        {a.key_name && <div style={{ fontWeight: 700, color: 'var(--cyan)' }}>{a.key_name}</div>}
+                        <div className="mono" style={{ fontSize: 11.5 }}>{a.key_prefix || '—'}</div>
+                      </td>
+                      <td>{a.device_name || '—'}</td>
+                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        {JSON.stringify(a.details)}
+                      </td>
+                      <td style={{ fontSize: 12 }}>{new Date(a.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))
+                ) : logs.length === 0 ? (
                   <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
                       No recent key logs in your branch.
                     </td>
                   </tr>
@@ -391,6 +426,8 @@ export function BranchDashboardView({
                   logs.map((l) => (
                     <tr key={l.id}>
                       <td><span className="pill pill-cyan">{l.event_type}</span></td>
+                      <td>—</td>
+                      <td>—</td>
                       <td>{l.device_name || '—'}</td>
                       <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                         {JSON.stringify(l.details)}

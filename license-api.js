@@ -554,8 +554,77 @@ function createLicenseProvider(options) {
   };
 }
 
+async function uploadBookingCapture(input = {}, opts = {}) {
+  try {
+    const licenseKey = toTrimmedString(input.key);
+    const installationId = toTrimmedString(input.uuid || input.machine);
+    const hardwareUuid = toTrimmedString(input.hardwareUuid);
+    const imageBuffer = input.imageBuffer;
+    if (!licenseKey || (!installationId && !hardwareUuid) || !Buffer.isBuffer(imageBuffer) || imageBuffer.length === 0) {
+      return { ok: false, error: 'missing_capture_inputs' };
+    }
+
+    const base = String(opts.supabaseUrl || process.env.HUMERA_SUPABASE_URL || DEFAULT_SUPABASE_URL)
+      .trim()
+      .replace(/\/+$/, '');
+    const url = new URL(`${base}/functions/v1/upload-booking-capture`);
+    if (url.protocol !== 'https:') {
+      return { ok: false, error: 'https_required' };
+    }
+
+    const anonKey = isNonEmptyString(opts.supabaseAnonKey)
+      ? opts.supabaseAnonKey.trim()
+      : isNonEmptyString(process.env.HUMERA_SUPABASE_ANON_KEY)
+        ? process.env.HUMERA_SUPABASE_ANON_KEY.trim()
+        : DEFAULT_SUPABASE_ANON_KEY;
+
+    const payload = JSON.stringify({
+      licenseKey,
+      installationId,
+      hardwareUuid,
+      deviceName: isNonEmptyString(input.deviceName) ? input.deviceName.trim() : '',
+      platform: process.platform,
+      pnr: toTrimmedString(input.pnr),
+      ticketName: toTrimmedString(input.ticketName),
+      trainNo: toTrimmedString(input.trainNo),
+      from: toTrimmedString(input.from),
+      to: toTrimmedString(input.to),
+      fare: toTrimmedString(input.fare),
+      irctcUser: toTrimmedString(input.irctcUser),
+      contentType: input.contentType || 'image/png',
+      imageBase64: imageBuffer.toString('base64'),
+    });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      };
+      if (anonKey) headers.apikey = anonKey;
+      const res = await request(url.toString(), {
+        method: 'POST',
+        headers,
+        body: payload,
+        signal: controller.signal,
+        headersTimeout: 15000,
+        bodyTimeout: 15000,
+      });
+      const text = await readBodyBounded(res.body, 256 * 1024);
+      const body = text ? JSON.parse(text) : {};
+      return { ok: res.statusCode >= 200 && res.statusCode < 300 && body.ok === true, status: res.statusCode, ...body };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    return { ok: false, error: err?.message || 'upload_failed' };
+  }
+}
+
 module.exports = {
   createLicenseProvider,
   verifySignedLease,
+  uploadBookingCapture,
   HUMERA_LICENSE_PUBLIC_KEY_PEM,
 };

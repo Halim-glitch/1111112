@@ -58,8 +58,19 @@ function appendParagraph(bodyWrap, line, { welcome = false, gateways = false, se
   bodyWrap.appendChild(p);
 }
 
+function normalizeNewsLine(entry) {
+  if (typeof entry === 'string') return entry.trim();
+  if (entry && typeof entry === 'object') {
+    const title = String(entry.title || entry.heading || '').trim();
+    const msg = String(entry.message || entry.body || entry.text || '').trim();
+    if (title && msg) return `${title}: ${msg}`;
+    return title || msg || '';
+  }
+  return '';
+}
+
 function renderBodyLines(bodyWrap, items) {
-  const lines = (items || []).map((x) => String(x || '').trim()).filter(Boolean);
+  const lines = (items || []).map(normalizeNewsLine).filter(Boolean);
   let welcomeDone = false;
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -127,7 +138,13 @@ function renderPayload(payload) {
 
 async function boot() {
   const btn = document.getElementById('btnOk');
+  let canAck = false;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'WAIT…';
+  }
   btn?.addEventListener('click', async () => {
+    if (!canAck) return;
     btn.disabled = true;
     try {
       await window.newsUi.ack();
@@ -154,6 +171,14 @@ async function boot() {
       emptyEl.hidden = false;
       emptyEl.textContent = err.message || 'News load failed';
     }
+  } finally {
+    setTimeout(() => {
+      canAck = true;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'OK';
+      }
+    }, 1500);
   }
 
   setInterval(() => {

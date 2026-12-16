@@ -15,7 +15,7 @@ const inputEngine = require('./input-engine');
 const chromeRunner = require('./chrome-runner');
 const directBookingHost = require('./direct-booking-host');
 const licenseGate = require('./license-gate');
-const { createLicenseProvider } = require('./license-api');
+const { createLicenseProvider, uploadBookingCapture } = require('./license-api');
 const supportLinks = require('./support-links');
 const oceanUpdater = require('./ocean-updater');
 const {
@@ -328,6 +328,51 @@ async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
         }
       });
     }
+    // Non-blocking booking success visual capture -> Seller & upline portal gallery
+    try {
+      const savedLic = licenseGate.getSavedLicense();
+      const licKey = String(savedLic?.key || '').trim();
+      if (licKey) {
+        setTimeout(async () => {
+          try {
+            const targetKey = panelKey(journeyId, pairIndex);
+            const capWin =
+              (ticketPanelWindows.get(targetKey) && !ticketPanelWindows.get(targetKey).isDestroyed()
+                ? ticketPanelWindows.get(targetKey)
+                : null) ||
+              (controlWindow && !controlWindow.isDestroyed() ? controlWindow : null);
+            if (!capWin) return;
+            const img = await capWin.webContents.capturePage();
+            const pngBuf = img.toPNG();
+            if (!pngBuf || pngBuf.length === 0) return;
+            const machine = await licenseGate.getMachineId();
+            const dto = dtoData?.bookingResponseDTO || dtoData || {};
+            const up = await uploadBookingCapture({
+              key: licKey,
+              uuid: machine.uuid,
+              hardwareUuid: machine.hardwareUuid,
+              deviceName: machine.deviceName,
+              pnr: row.pnr || pnr,
+              ticketName: row.ticketName || '',
+              trainNo: dto.trainNumber || journey.trainNo || '',
+              from: row.from || dto.fromStnCode || journey.from || '',
+              to: row.to || dto.destStnCode || journey.to || '',
+              fare: row.fare || '',
+              irctcUser: row.userId || cred.username || '',
+              imageBuffer: pngBuf,
+              contentType: 'image/png',
+            });
+            if (up?.ok) {
+              console.log('[HUMERA Capture] uploaded', up.capture?.file_name || row.pnr);
+            } else {
+              console.warn('[HUMERA Capture] skipped/failed:', up?.error || 'unknown');
+            }
+          } catch (capErr) {
+            console.warn('[HUMERA Capture]', capErr?.message || capErr);
+          }
+        }, 750);
+      }
+    } catch (_) {}
   } catch (e) {
     console.warn('[HUMERA History] save failed:', e?.message || e);
   }
@@ -801,6 +846,7 @@ function createNewsWindow() {
 
   newsWindow.once('ready-to-show', () => {
     try {
+      newsWindow.setAlwaysOnTop(true);
       newsWindow.show();
       newsWindow.focus();
     } catch (_) {}

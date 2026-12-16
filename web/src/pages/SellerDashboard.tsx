@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, KeyRound, LayoutDashboard } from 'lucide-react';
+import { Activity, Image as ImageIcon, KeyRound, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatUsername } from '../lib/types';
 import {
@@ -11,6 +11,7 @@ import {
 import type { BranchAnalytics, KeyLog, LicenseKey } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
+import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 
 export function SellerDashboard() {
   const { profile } = useAuth();
@@ -52,6 +53,7 @@ export function SellerDashboard() {
 
   const navItems: NavItem[] = [
     { id: 'keys', label: 'Generate & Keys', icon: <KeyRound size={16} /> },
+    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
     { id: 'overview', label: 'Statistics', icon: <LayoutDashboard size={16} /> },
     { id: 'logs', label: 'Verification Logs', icon: <Activity size={16} /> },
   ];
@@ -65,6 +67,11 @@ export function SellerDashboard() {
       onTabChange={setActiveTab}
       onRefresh={() => void loadData()}
       refreshing={loading}
+      bannerSummary={{
+        totalKeys: analytics?.licenses.total ?? 0,
+        activeKeys: analytics?.licenses.active ?? 0,
+        availableQuota,
+      }}
     >
       {error && (
         <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>
@@ -102,6 +109,10 @@ export function SellerDashboard() {
             allowSellerDirectReset={allowDirectReset}
           />
         </div>
+      )}
+
+      {activeTab === 'gallery' && (
+        <BookingSuccessGallery licenses={licenses} members={analytics?.member_breakdown ?? []} />
       )}
 
       {activeTab === 'overview' && analytics && (

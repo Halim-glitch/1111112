@@ -22,6 +22,7 @@ export interface QuotaAccount {
 export interface LicenseKey {
   id: string;
   key_prefix: string;
+  key_name?: string | null;
   created_by: string;
   assigned_to: string;
   status: LicenseStatus;
@@ -60,7 +61,13 @@ export interface ImageCapture {
   file_name: string;
   content_type: string;
   file_size: number;
-  capture_type: 'verification_screenshot' | 'activation_evidence' | 'failure_evidence' | 'device_record' | 'note_attachment';
+  capture_type:
+    | 'booking_success'
+    | 'verification_screenshot'
+    | 'activation_evidence'
+    | 'failure_evidence'
+    | 'device_record'
+    | 'note_attachment';
   notes: string | null;
   created_at: string;
 }
@@ -126,6 +133,41 @@ export interface BranchAnalytics {
   };
   verification_failures: number;
   member_breakdown: MemberBreakdown[];
+  recent_activity?: Array<{
+    id: number;
+    license_id: string | null;
+    key_prefix: string | null;
+    key_name?: string | null;
+    actor_id: string | null;
+    actor_email: string | null;
+    actor_role?: AppRole | null;
+    event_type: string;
+    device_name: string | null;
+    details: Record<string, unknown>;
+    created_at: string;
+  }>;
+}
+
+export interface RolePaymentRate {
+  target_role: Exclude<AppRole, 'owner'>;
+  rate_per_key: number;
+  currency: string;
+  billing_cycle: 'per_key' | 'monthly' | 'custom';
+  notes: string;
+  updated_at: string;
+}
+
+export interface PortalNotification {
+  id: string;
+  title: string;
+  message: string;
+  notification_type: 'due_reminder' | 'rate_update' | 'alert' | 'announcement';
+  target_role: Exclude<AppRole, 'owner'> | null;
+  target_user_id: string | null;
+  due_amount: number | null;
+  due_date: string | null;
+  is_active: boolean;
+  created_at: string;
 }
 
 export interface OwnerAnalytics {

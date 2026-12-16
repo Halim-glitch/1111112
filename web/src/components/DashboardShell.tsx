@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { formatUsername, ROLE_LABEL_MAP } from '../lib/types';
 import { BrandLogo } from './BrandLogo';
+import { PortalNotificationBanner } from './PortalNotificationBanner';
 
 export interface NavItem {
   id: string;
@@ -19,6 +20,7 @@ export function DashboardShell({
   onTabChange,
   onRefresh,
   refreshing,
+  bannerSummary,
   children,
 }: {
   title: string;
@@ -28,6 +30,11 @@ export function DashboardShell({
   onTabChange: (id: string) => void;
   onRefresh?: () => void;
   refreshing?: boolean;
+  bannerSummary?: {
+    totalKeys?: number;
+    activeKeys?: number;
+    availableQuota?: number;
+  };
   children: React.ReactNode;
 }) {
   const { profile, signOut } = useAuth();
@@ -162,6 +169,8 @@ export function DashboardShell({
               </button>
             )}
           </header>
+
+          <PortalNotificationBanner summaryStats={bannerSummary} />
 
           {children}
         </main>

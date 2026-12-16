@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  Bell,
   FileText,
   GitBranch,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   PackageCheck,
@@ -41,6 +43,8 @@ import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
+import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
+import { OwnerBroadcastsPanel } from '../components/OwnerBroadcastsPanel';
 
 export function OwnerDashboard() {
   const { profile } = useAuth();
@@ -79,7 +83,7 @@ export function OwnerDashboard() {
   const [licenseFormat, setLicenseFormat] = useState('HUMERA-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX');
   const [offlineGraceHours, setOfflineGraceHours] = useState(0);
   const [allowSellerReset, setAllowSellerReset] = useState(false);
-  const [desktopNewsJson, setDesktopNewsJson] = useState('{"date":"","items":[]}');
+  const [desktopNewsObj, setDesktopNewsObj] = useState<{ date?: string; items?: unknown[] }>({ date: '', items: [] });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -112,7 +116,9 @@ export function OwnerDashboard() {
       const sellerReset = cfg.find((s) => s.key === 'allow_seller_device_reset')?.value;
       setAllowSellerReset(Boolean(sellerReset));
       const news = cfg.find((s) => s.key === 'desktop_news')?.value;
-      if (news !== undefined) setDesktopNewsJson(JSON.stringify(news, null, 2));
+      if (news && typeof news === 'object') {
+        setDesktopNewsObj(news as { date?: string; items?: unknown[] });
+      }
     } catch (err) {
       setError((err as Error).message || 'Failed to load Owner console.');
     } finally {
@@ -141,6 +147,7 @@ export function OwnerDashboard() {
       ),
       licenses: licenses.filter(
         (l) =>
+          (l.key_name ?? '').toLowerCase().includes(q) ||
           l.key_prefix.toLowerCase().includes(q) ||
           (l.device_name ?? '').toLowerCase().includes(q) ||
           l.status.toLowerCase().includes(q) ||
@@ -192,12 +199,10 @@ export function OwnerDashboard() {
     setError(null);
     setNotice(null);
     try {
-      const parsedNews = JSON.parse(desktopNewsJson);
       await Promise.all([
         updateSystemSetting('license_format', licenseFormat.trim()),
         updateSystemSetting('offline_grace_hours', Math.max(0, Number(offlineGraceHours) || 0)),
         updateSystemSetting('allow_seller_device_reset', allowSellerReset),
-        updateSystemSetting('desktop_news', parsedNews),
       ]);
       setNotice('System settings saved.');
       await loadData();
@@ -213,6 +218,8 @@ export function OwnerDashboard() {
     { id: 'branches', label: 'Branch Management', icon: <Users size={16} /> },
     { id: 'quotas', label: 'Quota Management', icon: <Sliders size={16} /> },
     { id: 'licenses', label: 'License Management', icon: <KeyRound size={16} /> },
+    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
+    { id: 'broadcasts', label: 'Rates, Due & News', icon: <Bell size={16} /> },
     { id: 'releases', label: 'Release Management', icon: <PackageCheck size={16} /> },
     { id: 'audit', label: 'Audit Log', icon: <FileText size={16} /> },
     { id: 'settings', label: 'System Settings', icon: <Settings size={16} /> },
@@ -227,6 +234,11 @@ export function OwnerDashboard() {
       onTabChange={setActiveTab}
       onRefresh={() => void loadData()}
       refreshing={loading}
+      bannerSummary={{
+        totalKeys: analytics?.licenses.total ?? 0,
+        activeKeys: analytics?.licenses.active ?? 0,
+        availableQuota: ownerAvailable,
+      }}
     >
       {error && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{error}</div>}
       {notice && <div className="pill pill-ok" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{notice}</div>}
@@ -557,6 +569,14 @@ export function OwnerDashboard() {
         />
       )}
 
+      {activeTab === 'gallery' && (
+        <BookingSuccessGallery licenses={licenses} members={members} />
+      )}
+
+      {activeTab === 'broadcasts' && (
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} />
+      )}
+
       {activeTab === 'releases' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <section className="glass-card" style={{ padding: 18 }}>
@@ -710,12 +730,6 @@ export function OwnerDashboard() {
               <input type="checkbox" checked={allowSellerReset} onChange={(e) => setAllowSellerReset(e.target.checked)} />
               Allow Sellers to reset device bindings directly without upline approval
             </label>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-                Desktop News Feed JSON (<code>{'{"date": "...", "items": [...]}'}</code>)
-              </label>
-              <textarea className="input-field mono" rows={5} value={desktopNewsJson} onChange={(e) => setDesktopNewsJson(e.target.value)} />
-            </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary">Save Settings</button>
             </div>
