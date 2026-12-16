@@ -14,8 +14,8 @@ export function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
       return;
     }
     if (password !== confirm) {
@@ -58,8 +58,8 @@ export function ResetPasswordPage() {
               className="input-field"
               type="password"
               required
-              minLength={8}
-              placeholder="New password (min 8 chars)"
+              minLength={6}
+              placeholder="New password (min 6 chars)"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -67,7 +67,7 @@ export function ResetPasswordPage() {
               className="input-field"
               type="password"
               required
-              minLength={8}
+              minLength={6}
               placeholder="Confirm new password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}

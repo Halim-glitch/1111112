@@ -78,7 +78,14 @@ export function LoginPage() {
     }
     setSubmitting(true);
     try {
-      const redirectBase = (import.meta.env.VITE_SITE_URL as string) || window.location.origin;
+      const origin = window.location.origin;
+      const isHostedPreviewOrLocal =
+        origin.startsWith('http://localhost') ||
+        origin.startsWith('http://127.0.0.1') ||
+        origin.endsWith('.vercel.app');
+      const redirectBase = isHostedPreviewOrLocal
+        ? origin
+        : (import.meta.env.VITE_SITE_URL as string) || origin;
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${redirectBase.replace(/\/+$/, '')}/auth/reset-password`,
       });
@@ -146,7 +153,7 @@ export function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@humerasoft.co.in"
+                  placeholder="owner@humerapro.local"
                 />
               </div>
             </div>
@@ -186,7 +193,7 @@ export function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@humerasoft.co.in"
+                  placeholder="owner@humerapro.local"
                 />
               </div>
             </div>

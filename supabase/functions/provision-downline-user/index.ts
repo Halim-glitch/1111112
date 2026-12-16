@@ -64,8 +64,8 @@ Deno.serve(async (req: Request) => {
     ? Math.floor(Number(body.initialQuota))
     : 0;
 
-  if (!email || !password || password.length < 8) {
-    return jsonResponse(req, { ok: false, error: 'Valid email and password (min 8 chars) are required.' }, 400);
+  if (!email || !password || password.length < 6) {
+    return jsonResponse(req, { ok: false, error: 'Valid email and password (min 6 chars) are required.' }, 400);
   }
   if (initialQuota < 0) {
     return jsonResponse(req, { ok: false, error: 'Initial quota cannot be negative.' }, 400);

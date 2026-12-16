@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserPlus, X } from 'lucide-react';
+import { Eye, EyeOff, UserPlus, X } from 'lucide-react';
 import { provisionDownlineUser } from '../lib/api';
 import { AppRole, CHILD_ROLE_MAP, ROLE_LABEL_MAP } from '../lib/types';
 
@@ -18,6 +18,7 @@ export function CreateChildModal({
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [initialQuota, setInitialQuota] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,23 +83,45 @@ export function CreateChildModal({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@domain.com"
+              placeholder="user@humerapro.local"
             />
           </div>
 
           <div>
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-              Initial Password (min 8 characters)
+              Initial Password (min 6 characters)
             </label>
-            <input
-              className="input-field"
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                className="input-field"
+                style={{ paddingRight: 40 }}
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Simple password (min 6 chars)"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: 4,
+                  display: 'flex',
+                }}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
           </div>
 
           <div>

@@ -1,9 +1,13 @@
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://humerasoft.co.in',
   'https://www.humerasoft.co.in',
+  'https://humera-rksne08w0-halim-39d5.vercel.app',
+  'https://humera-pro.vercel.app',
   'http://localhost:5173',
   'http://localhost:3000',
 ];
+
+const VERCEL_TEAM_PREVIEW_ORIGIN = /^https:\/\/humera-[a-z0-9-]+-halim-39d5\.vercel\.app$/i;
 
 export function getAllowedOrigins(): string[] {
   const raw = Deno.env.get('ALLOWED_ORIGINS') ?? '';
@@ -12,6 +16,10 @@ export function getAllowedOrigins(): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
   return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]));
+}
+
+export function isOriginAllowed(origin: string): boolean {
+  return getAllowedOrigins().includes(origin) || VERCEL_TEAM_PREVIEW_ORIGIN.test(origin);
 }
 
 export function buildCorsHeaders(req: Request): { allowed: boolean; headers: Record<string, string> } {
@@ -26,7 +34,7 @@ export function buildCorsHeaders(req: Request): { allowed: boolean; headers: Rec
     return { allowed: true, headers: baseHeaders };
   }
 
-  const allowed = getAllowedOrigins().includes(origin);
+  const allowed = isOriginAllowed(origin);
   if (!allowed) {
     return { allowed: false, headers: baseHeaders };
   }

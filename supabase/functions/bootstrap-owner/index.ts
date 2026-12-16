@@ -33,8 +33,8 @@ Deno.serve(async (req: Request) => {
   const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : 'HUMERA PRO Owner';
   const initialQuota = Number.isFinite(Number(body.initialQuota)) ? Math.max(0, Math.floor(Number(body.initialQuota))) : 100000;
 
-  if (!email || !password || password.length < 10) {
-    return jsonResponse(req, { ok: false, error: 'Valid email and password (min 10 chars) are required.' }, 400);
+  if (!email || !password || password.length < 6) {
+    return jsonResponse(req, { ok: false, error: 'Valid email and password (min 6 chars) are required.' }, 400);
   }
 
   const admin = getAdminClient();
