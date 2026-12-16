@@ -1,0 +1,35 @@
+project_id = "cynzyddafxgwhezmviog"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[auth]
+site_url = "https://humerasoft.co.in"
+additional_redirect_urls = [
+  "https://humerasoft.co.in/**",
+  "https://www.humerasoft.co.in/**",
+  "http://localhost:5173/**",
+  "http://localhost:3000/**"
+]
+
+[functions.bootstrap-owner]
+verify_jwt = false
+
+[functions.provision-downline-user]
+verify_jwt = true
+
+[functions.activate-license]
+verify_jwt = false
+
+[functions.verify-license]
+verify_jwt = false
+
+[functions.latest-release]
+verify_jwt = false
+
+[functions.evidence-signed-url]
+verify_jwt = true
