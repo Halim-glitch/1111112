@@ -26,11 +26,15 @@
   "build": {
     "appId": "in.co.humerasoft.desktop",
     "productName": "HUMERA PRO",
+    "asarUnpack": [
+      "node_modules/sql.js/dist/**"
+    ],
     "directories": {
       "output": "dist"
     },
     "files": [
       "**/*",
+      "!.npm-cache/**",
       "!web/**",
       "!supabase/**",
       "!docs/**",
