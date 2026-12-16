@@ -194,3 +194,18 @@ export const CHILD_ROLE_MAP: Record<AppRole, AppRole | null> = {
   super_seller: 'seller',
   seller: null,
 };
+
+export const INTERNAL_AUTH_DOMAIN = 'humerapro.local';
+
+export function usernameToAuthEmail(raw: string): string {
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return '';
+  if (cleaned.includes('@')) return cleaned;
+  return `${cleaned}@${INTERNAL_AUTH_DOMAIN}`;
+}
+
+export function formatUsername(emailOrUsername: string | null | undefined): string {
+  const val = String(emailOrUsername ?? '').trim();
+  if (!val) return '';
+  return val.replace(/@humerapro\.local$/i, '');
+}

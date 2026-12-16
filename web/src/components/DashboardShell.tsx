@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, KeyRound, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { ROLE_LABEL_MAP } from '../lib/types';
+import { formatUsername, ROLE_LABEL_MAP } from '../lib/types';
 
 export interface NavItem {
   id: string;
@@ -116,10 +116,10 @@ export function DashboardShell({
               </span>
             </div>
             <div style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {profile?.full_name || profile?.email}
+              {profile?.full_name || formatUsername(profile?.email)}
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {profile?.email}
+              @{formatUsername(profile?.email)}
             </div>
             <button
               type="button"

@@ -32,7 +32,8 @@ export async function fetchOwnerAnalytics(): Promise<OwnerAnalytics> {
 }
 
 export async function provisionDownlineUser(input: {
-  email: string;
+  username?: string;
+  email?: string;
   password: string;
   fullName: string;
   initialQuota: number;
@@ -56,6 +57,28 @@ export async function provisionDownlineUser(input: {
     throw new Error(body.error || 'Failed to provision user');
   }
   return body.user;
+}
+
+export async function resetDownlinePassword(targetUserId: string, newPassword: string) {
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error('Not authenticated');
+
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reset-downline-password`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+    },
+    body: JSON.stringify({ targetUserId, newPassword }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Failed to reset user password');
+  }
+  return body;
 }
 
 export async function toggleUserActive(targetUserId: string, isActive: boolean, reason = '') {

@@ -1,4 +1,4 @@
-import { ROLE_LABEL_MAP, type MemberBreakdown } from '../lib/types';
+import { formatUsername, ROLE_LABEL_MAP, type MemberBreakdown } from '../lib/types';
 
 export function HierarchyTree({
   members,
@@ -39,8 +39,8 @@ export function HierarchyTree({
               {ROLE_LABEL_MAP[node.role]}
             </span>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{node.full_name || node.email}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{node.email}</div>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>{node.full_name || formatUsername(node.email)}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(node.email)}</div>
             </div>
           </div>
 

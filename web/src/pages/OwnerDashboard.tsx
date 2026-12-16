@@ -27,17 +27,19 @@ import {
   updateSystemSetting,
 } from '../lib/api';
 import {
-  AppRelease,
-  KeyLog,
-  LicenseKey,
-  MemberBreakdown,
-  OwnerAnalytics,
+  formatUsername,
+  type AppRelease,
+  type KeyLog,
+  type LicenseKey,
+  type MemberBreakdown,
+  type OwnerAnalytics,
   ROLE_LABEL_MAP,
 } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { HierarchyTree } from '../components/HierarchyTree';
 import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
+import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 
 export function OwnerDashboard() {
@@ -57,6 +59,7 @@ export function OwnerDashboard() {
   const [globalSearch, setGlobalSearch] = useState('');
   const [showCreateAdmin, setShowCreateAdmin] = useState(false);
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
+  const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [ownerPoolInput, setOwnerPoolInput] = useState('');
 
   // Release form
@@ -311,8 +314,8 @@ export function OwnerDashboard() {
                   {analytics.breakdown_by_user.map((u) => (
                     <tr key={u.id}>
                       <td>
-                        <div style={{ fontWeight: 700 }}>{u.full_name || u.email}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{u.email}</div>
+                        <div style={{ fontWeight: 700 }}>{u.full_name || formatUsername(u.email)}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(u.email)}</div>
                       </td>
                       <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[u.role]}</span></td>
                       <td>{u.available_quota} / {u.quota_limit}</td>
@@ -346,7 +349,7 @@ export function OwnerDashboard() {
                     <tr key={a.id}>
                       <td><span className="pill pill-cyan">{a.event_type}</span></td>
                       <td className="mono" style={{ fontSize: 12 }}>{a.key_prefix || '—'}</td>
-                      <td>{a.actor_email || 'System / Desktop'}</td>
+                      <td>{formatUsername(a.actor_email) || 'System / Desktop'}</td>
                       <td>{a.device_name || '—'}</td>
                       <td style={{ fontSize: 12 }}>{new Date(a.created_at).toLocaleString()}</td>
                     </tr>
@@ -384,12 +387,12 @@ export function OwnerDashboard() {
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
-                      <tr><th>Email</th><th>Name</th><th>Role</th><th>Quota</th><th>Status</th></tr>
+                      <tr><th>Username</th><th>Name</th><th>Role</th><th>Quota</th><th>Status</th></tr>
                     </thead>
                     <tbody>
                       {searchMatches.users.map((u) => (
                         <tr key={u.id}>
-                          <td>{u.email}</td>
+                          <td>{formatUsername(u.email)}</td>
                           <td>{u.full_name}</td>
                           <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[u.role]}</span></td>
                           <td>{u.available_quota} / {u.quota_limit}</td>
@@ -458,20 +461,30 @@ export function OwnerDashboard() {
                   .map((m) => (
                     <tr key={m.id}>
                       <td>
-                        <div style={{ fontWeight: 700 }}>{m.full_name || m.email}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{m.email}</div>
+                        <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
                       </td>
                       <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
                       <td>{m.available_quota} / {m.quota_limit}</td>
                       <td>{m.keys_generated}</td>
                       <td><span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Disabled'}</span></td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {m.parent_id === profile?.id && (
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
                               <Sliders size={12} /> Quota
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setNotice(null);
+                              setPasswordTarget(m);
+                            }}
+                          >
+                            <KeyRound size={12} /> Reset Password
+                          </button>
                           <button
                             type="button"
                             className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
@@ -725,6 +738,14 @@ export function OwnerDashboard() {
           parentAvailable={ownerAvailable}
           onClose={() => setQuotaTarget(null)}
           onUpdated={() => void loadData()}
+        />
+      )}
+
+      {passwordTarget && (
+        <ResetChildPasswordModal
+          target={passwordTarget}
+          onClose={() => setPasswordTarget(null)}
+          onReset={(uname) => setNotice(`Password updated for user "${uname}".`)}
         />
       )}
     </DashboardShell>

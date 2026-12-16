@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, KeyRound, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { formatUsername } from '../lib/types';
 import {
   fetchAccessibleLicenses,
   fetchBranchAnalytics,
@@ -58,7 +59,7 @@ export function SellerDashboard() {
   return (
     <DashboardShell
       title="Seller Licensing Console"
-      subtitle={`Signed in as ${profile?.email ?? ''} • Generate, publish, copy keys, view evidence & request device resets`}
+      subtitle={`Signed in as ${formatUsername(profile?.email)} • Generate, publish, copy keys, view evidence & request device resets`}
       navItems={navItems}
       activeTab={activeTab}
       onTabChange={setActiveTab}

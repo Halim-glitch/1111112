@@ -15,7 +15,7 @@ export function CreateChildModal({
   onCreated: () => void;
 }) {
   const childRole = CHILD_ROLE_MAP[parentRole];
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,9 +31,9 @@ export function CreateChildModal({
     setSubmitting(true);
     try {
       await provisionDownlineUser({
-        email: email.trim(),
+        username: username.trim().toLowerCase(),
         password,
-        fullName: fullName.trim(),
+        fullName: fullName.trim() || username.trim(),
         initialQuota: Number(initialQuota) || 0,
       });
       onCreated();
@@ -75,15 +75,18 @@ export function CreateChildModal({
 
           <div>
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-              Email Address
+              Username (login ID)
             </label>
             <input
               className="input-field"
-              type="email"
+              type="text"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="user@humerapro.local"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="e.g. sujit"
             />
           </div>
 

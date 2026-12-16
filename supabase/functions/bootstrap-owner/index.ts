@@ -28,13 +28,23 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(req, { ok: false, error: 'Invalid JSON body' }, 400);
   }
 
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const rawIdent =
+    typeof body.username === 'string' && body.username.trim()
+      ? body.username.trim().toLowerCase()
+      : typeof body.email === 'string'
+        ? body.email.trim().toLowerCase()
+        : '';
+  const email = rawIdent.includes('@')
+    ? rawIdent
+    : /^[a-z0-9][a-z0-9._-]{1,48}$/.test(rawIdent)
+      ? `${rawIdent}@humerapro.local`
+      : '';
   const password = typeof body.password === 'string' ? body.password : '';
   const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : 'HUMERA PRO Owner';
   const initialQuota = Number.isFinite(Number(body.initialQuota)) ? Math.max(0, Math.floor(Number(body.initialQuota))) : 100000;
 
   if (!email || !password || password.length < 6) {
-    return jsonResponse(req, { ok: false, error: 'Valid email and password (min 6 chars) are required.' }, 400);
+    return jsonResponse(req, { ok: false, error: 'Valid username/email and password (min 6 chars) are required.' }, 400);
   }
 
   const admin = getAdminClient();

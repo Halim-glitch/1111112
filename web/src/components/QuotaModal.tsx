@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Sliders, X } from 'lucide-react';
 import { setChildQuota } from '../lib/api';
-import type { MemberBreakdown } from '../lib/types';
+import { formatUsername, type MemberBreakdown } from '../lib/types';
 
 export function QuotaModal({
   target,
@@ -42,7 +42,7 @@ export function QuotaModal({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <h3 id="quota-modal-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sliders size={18} color="var(--cyan)" />
-            Set Quota — {target.full_name || target.email}
+            Set Quota — {target.full_name || formatUsername(target.email)}
           </h3>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close">
             <X size={15} />

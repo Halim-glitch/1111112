@@ -20,7 +20,7 @@ import {
   revokeLicenseKey,
   transferLicenseKey,
 } from '../lib/api';
-import type { AppRole, LicenseKey, LicenseStatus, MemberBreakdown } from '../lib/types';
+import { formatUsername, type AppRole, type LicenseKey, type LicenseStatus, type MemberBreakdown } from '../lib/types';
 import { EvidenceModal } from './EvidenceModal';
 import { KeyLogsModal } from './KeyLogsModal';
 
@@ -85,7 +85,7 @@ export function LicenseManagementPanel({
 
   const memberEmailMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of members) map.set(m.id, m.email);
+    for (const m of members) map.set(m.id, formatUsername(m.email));
     return map;
   }, [members]);
 
@@ -214,7 +214,7 @@ export function LicenseManagementPanel({
                   .filter((m) => m.is_active)
                   .map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.email} ({m.role})
+                      {formatUsername(m.email)} ({m.role})
                     </option>
                   ))}
               </select>
@@ -410,14 +410,23 @@ export function LicenseManagementPanel({
                               className="btn btn-secondary btn-sm"
                               disabled={busyId === lic.id}
                               onClick={() => {
-                                const targetEmail = window.prompt('Transfer to user email (in your branch):');
-                                if (!targetEmail) return;
-                                const found = members.find((m) => m.email.toLowerCase() === targetEmail.trim().toLowerCase());
+                                const targetInput = window.prompt('Transfer to username (in your branch):');
+                                if (!targetInput) return;
+                                const needle = targetInput.trim().toLowerCase();
+                                const found = members.find(
+                                  (m) =>
+                                    formatUsername(m.email).toLowerCase() === needle ||
+                                    m.email.toLowerCase() === needle,
+                                );
                                 if (!found) {
-                                  setActionError('User email not found in your branch.');
+                                  setActionError('Username not found in your branch.');
                                   return;
                                 }
-                                void runAction(lic.id, () => transferLicenseKey(lic.id, found.id), `Transferred to ${found.email}.`);
+                                void runAction(
+                                  lic.id,
+                                  () => transferLicenseKey(lic.id, found.id),
+                                  `Transferred to ${formatUsername(found.email)}.`,
+                                );
                               }}
                             >
                               Transfer

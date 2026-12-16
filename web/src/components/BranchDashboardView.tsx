@@ -12,18 +12,20 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { fetchAccessibleLicenses, fetchBranchAnalytics, fetchKeyLogs, toggleUserActive } from '../lib/api';
 import {
-  AppRole,
-  BranchAnalytics,
+  formatUsername,
+  type AppRole,
+  type BranchAnalytics,
   CHILD_ROLE_MAP,
-  KeyLog,
-  LicenseKey,
-  MemberBreakdown,
+  type KeyLog,
+  type LicenseKey,
+  type MemberBreakdown,
   ROLE_LABEL_MAP,
 } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { HierarchyTree } from '../components/HierarchyTree';
 import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
+import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 
 export function BranchDashboardView({
@@ -45,9 +47,11 @@ export function BranchDashboardView({
   const [logs, setLogs] = useState<KeyLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
+  const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -154,7 +158,13 @@ export function BranchDashboardView({
                 </button>
               )}
             </div>
-            <div className="table-wrap">
+            {notice && (
+            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
+              {notice}
+            </div>
+          )}
+
+          <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -177,8 +187,8 @@ export function BranchDashboardView({
                     directChildren.map((m) => (
                       <tr key={m.id}>
                         <td>
-                          <div style={{ fontWeight: 700 }}>{m.full_name || m.email}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{m.email}</div>
+                          <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
                         </td>
                         <td>
                           <strong style={{ color: 'var(--cyan)' }}>{m.available_quota}</strong> / {m.quota_limit}
@@ -217,6 +227,12 @@ export function BranchDashboardView({
             )}
           </div>
 
+          {notice && (
+            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
+              {notice}
+            </div>
+          )}
+
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -238,8 +254,8 @@ export function BranchDashboardView({
                     return (
                       <tr key={m.id}>
                         <td>
-                          <div style={{ fontWeight: 700 }}>{m.full_name || m.email}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{m.email}</div>
+                          <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
                         </td>
                         <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
                         <td>{m.quota_limit}</td>
@@ -251,12 +267,22 @@ export function BranchDashboardView({
                           </span>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', gap: 6 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                             {isImmediateChild && (
                               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
                                 <Sliders size={12} /> Quota
                               </button>
                             )}
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                setNotice(null);
+                                setPasswordTarget(m);
+                              }}
+                            >
+                              <KeyRound size={12} /> Reset Password
+                            </button>
                             <button
                               type="button"
                               className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
@@ -295,6 +321,12 @@ export function BranchDashboardView({
       {activeTab === 'performance' && analytics && (
         <section className="glass-card" style={{ padding: 18 }}>
           <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Member-wise Key & Quota Performance</h2>
+          {notice && (
+            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
+              {notice}
+            </div>
+          )}
+
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -332,6 +364,12 @@ export function BranchDashboardView({
       {activeTab === 'activity' && (
         <section className="glass-card" style={{ padding: 18 }}>
           <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Recent Branch Key Activity</h2>
+          {notice && (
+            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
+              {notice}
+            </div>
+          )}
+
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -382,6 +420,14 @@ export function BranchDashboardView({
           parentAvailable={availableQuota}
           onClose={() => setQuotaTarget(null)}
           onUpdated={() => void loadData()}
+        />
+      )}
+
+      {passwordTarget && (
+        <ResetChildPasswordModal
+          target={passwordTarget}
+          onClose={() => setPasswordTarget(null)}
+          onReset={(uname) => setNotice(`Password updated for user "${uname}".`)}
         />
       )}
     </DashboardShell>
