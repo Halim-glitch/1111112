@@ -1107,6 +1107,7 @@ ipcMain.handle('license:activate', async (event, payload) => {
     const result = await licenseGate.verifyLicense({
       key: boundedText(payload?.key, 512),
       name: boundedText(payload?.name, 256),
+      mode: 'activate',
     });
     if (result.ok) {
       licenseUnlocked = true;
@@ -1264,6 +1265,19 @@ app.whenReady().then(async () => {
   });
   if (updateResult?.started) {
     console.log('[HUMERA UPDATER] Update in progress — app will restart');
+    return;
+  }
+  if (updateResult?.mandatoryBlocked) {
+    await dialog.showMessageBox({
+      type: 'error',
+      title: 'HUMERA PRO — Mandatory Update Required',
+      message: 'A mandatory software update could not be completed.',
+      detail: `${updateResult.error || 'Please download the latest installer from https://humerasoft.co.in.'}`,
+      buttons: ['Quit'],
+      defaultId: 0,
+      noLink: true,
+    }).catch(() => {});
+    app.quit();
     return;
   }
 

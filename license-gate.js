@@ -254,6 +254,10 @@ function buildStateDocument(base, fields) {
   }
   next.name = fields.name;
   next.leftDays = fields.leftDays;
+  if (fields.signedLease !== undefined) {
+    if (fields.signedLease) next.signedLease = fields.signedLease;
+    else delete next.signedLease;
+  }
   next.savedAt = new Date().toISOString();
   return next;
 }
@@ -311,9 +315,23 @@ function migratePlaintextState(doc, fields) {
  * displays as the machine value).
  */
 async function getMachineId() {
+  const os = require('os');
   const { getInstallationId } = require('./installation-id');
   const id = getInstallationId();
-  return { mac: id, uuid: id };
+  let hardwareUuid = '';
+  try {
+    const { getDeviceMac } = require('./device-id');
+    const dev = await getDeviceMac();
+    if (dev && dev.uuid) hardwareUuid = String(dev.uuid);
+  } catch (_) {
+    // fallback safely to installation ID if WMI unavailable
+  }
+  return {
+    mac: id,
+    uuid: id,
+    hardwareUuid,
+    deviceName: os.hostname ? os.hostname() : '',
+  };
 }
 
 /* ───────────────────────── saved license ───────────────────────── */
@@ -437,7 +455,12 @@ function saveLicense(data = {}) {
 
   writeJsonAtomic(
     getStateFilePath(),
-    buildStateDocument(base, { keyEnc, name: saved.name, leftDays: saved.leftDays }),
+    buildStateDocument(base, {
+      keyEnc,
+      name: saved.name,
+      leftDays: saved.leftDays,
+      signedLease: data.signedLease !== undefined ? data.signedLease : undefined,
+    }),
     makeVerifier(saved.key)
   );
 
@@ -465,7 +488,7 @@ function clearLicense() {
     const state = readStateDocument();
     if (state.kind === 'unreadable') backupUnreadableState();
     const base = state.kind === 'ok' ? state.doc : {};
-    const next = buildStateDocument(base, { keyEnc: '', name: '', leftDays: null });
+    const next = buildStateDocument(base, { keyEnc: '', name: '', leftDays: null, signedLease: null });
     next.cleared = true;
     writeJsonAtomic(getStateFilePath(), next, makeVerifier(''));
     return { ok: true };
@@ -556,7 +579,7 @@ function isRejectedLicense(result) {
  * @param {{ key?: string, name?: string }} [input]
  */
 async function verifyLicense(input = {}) {
-  const { mac, uuid } = await getMachineId();
+  const { mac, uuid, hardwareUuid, deviceName } = await getMachineId();
   const machine = mac;
 
   if (!licenseProvider) {
@@ -574,15 +597,51 @@ async function verifyLicense(input = {}) {
     return { ok: false, code: 'MISSING_KEY', reason: 'license_key_required', machine, raw: null };
   }
 
-  const outcome = await fetchLicense({ key, name, machine, uuid });
+  const mode = input && input.mode === 'activate' ? 'activate' : 'verify';
+  const outcome = await fetchLicense({ key, name, machine, uuid, hardwareUuid, deviceName, mode });
 
   if (outcome.ok) {
     const raw = outcome.raw || {};
     try {
-      saveLicense({ key, name, leftDays: raw.leftDays, news: raw.News });
+      saveLicense({
+        key,
+        name,
+        leftDays: raw.leftDays,
+        news: raw.News,
+        signedLease: raw.signedLease || null,
+      });
     } catch (err) {
       // Verification succeeded; only persistence failed (e.g. secure storage unavailable).
       warn(`license verified but could not be saved (${(err && err.code) || 'UNKNOWN'})`);
+    }
+  } else if (
+    !outcome.rejected &&
+    mode === 'verify' &&
+    ['NETWORK_ERROR', 'REQUEST_TIMEOUT', 'SERVICE_UNAVAILABLE'].includes(outcome.code) &&
+    saved().key &&
+    saved().key === key
+  ) {
+    // Configurable offline grace: only succeeds when a valid server-signed Ed25519 lease
+    // with offlineGraceHours > 0 exists in encrypted userData and has not expired.
+    try {
+      const stateDoc = readStateDocument();
+      const signedLease = stateDoc.kind === 'ok' ? stateDoc.doc.signedLease : null;
+      const { verifySignedLease } = require('./license-api');
+      const graceCheck = verifySignedLease(signedLease, signedLease && signedLease.hwidHash);
+      if (graceCheck.ok) {
+        return {
+          ok: true,
+          code: 'LICENSE_VALID_OFFLINE_GRACE',
+          reason: '',
+          machine,
+          raw: {
+            ...signedLease,
+            offlineGraceActive: true,
+          },
+        };
+      }
+    } catch (_) {
+      // fail closed on any grace validation error
     }
   }
 

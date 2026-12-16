@@ -3,47 +3,64 @@
 /**
  * license-api.js
  *
- * OCEAN <-> HMR License Manager adapter (Electron main process only).
+ * HUMERA PRO / OCEAN <-> Supabase License Edge Function adapter (Electron main process only).
  *
  * Exports:
- *   createLicenseProvider(options) -> async ({ key, name, machine, uuid }) => result
+ *   createLicenseProvider(options) -> async ({ key, name, machine, uuid, mode, hardwareUuid, deviceName }) => result
+ *   verifySignedLease(lease, expectedHwidHash) -> { ok: boolean, reason?: string }
  *
  * Result shape (existing license-gate.js contract):
  *   { ok: boolean, code: string, reason: string, rejected: boolean, raw: any }
  *
  * Security notes:
- *   - HTTPS only, TLS verification is never touched (undici defaults).
- *   - No redirects are followed, so there is no way to be bounced to plain HTTP.
- *   - No secrets live here; the PHP backend does its own hashing.
- *   - Nothing is logged. License keys and installation IDs never appear in
- *     any message produced by this module.
+ *   - HTTPS only, TLS verification is never weakened (undici defaults).
+ *   - No redirects are followed, preventing HTTP downgrade bounces.
+ *   - Zero server secrets live here: no service-role key, no HMAC secret, no private signing key.
+ *   - Server responses are verified with Ed25519 public key, requestId, and timestamp bounds.
+ *   - Nothing sensitive is logged; keys and installation IDs are redacted from messages.
  */
 
+const crypto = require('crypto');
 const { request } = require('undici');
 
-const VERIFY_URL = 'https://humera.alc.onl/api/verify_license.php';
+const DEFAULT_SUPABASE_URL = 'https://cynzyddafxgwhezmviog.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_1krMB5XoRJyNHyODshFjNg_hsRcbWhQ';
+
+// Public Ed25519 verification key (corresponding private key lives solely in Supabase Edge Function secrets).
+const HUMERA_LICENSE_PUBLIC_KEY_PEM = [
+  '-----BEGIN PUBLIC KEY-----',
+  'MCowBQYDK2VwAyEADI3C5OnnAZvxi05TcP4Gl4F3F5rsxG5MY4kdN1lsR7I=',
+  '-----END PUBLIC KEY-----',
+].join('\n');
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 60000;
 const MAX_RESPONSE_BYTES = 1024 * 1024; // 1 MiB
 const MAX_MESSAGE_LENGTH = 300;
+const MAX_CLOCK_SKEW_MS = 15 * 60 * 1000;
 
 // Backend codes that are a definitive verdict on the license itself.
 const DEFINITIVE_REJECTION_CODES = new Set([
   'LICENSE_INVALID',
   'LICENSE_EXPIRED',
   'LICENSE_REVOKED',
+  'LICENSE_BLOCKED',
   'LICENSE_PAUSED',
-  'DEVICE_MISMATCH'
+  'LICENSE_NOT_PUBLISHED',
+  'LICENSE_NOT_ACTIVATED',
+  'DEVICE_MISMATCH',
 ]);
 
 const DEFAULT_REJECTION_MESSAGES = {
   LICENSE_INVALID: 'The license key is not valid.',
   LICENSE_EXPIRED: 'This license has expired.',
   LICENSE_REVOKED: 'This license has been revoked.',
+  LICENSE_BLOCKED: 'This license has been blocked.',
   LICENSE_PAUSED: 'This license is currently paused.',
-  DEVICE_MISMATCH: 'This license is already bound to a different device.'
+  LICENSE_NOT_PUBLISHED: 'This license key has not been published yet.',
+  LICENSE_NOT_ACTIVATED: 'This license must be activated on this device.',
+  DEVICE_MISMATCH: 'This license is already bound to a different device.',
 };
 
 /* ------------------------------------------------------------------ */
@@ -62,6 +79,103 @@ function clampTimeout(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return DEFAULT_TIMEOUT_MS;
   return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(n)));
+}
+
+function resolveEndpointUrl(baseUrlOverride, mode) {
+  const base = String(
+    baseUrlOverride || process.env.HUMERA_SUPABASE_URL || DEFAULT_SUPABASE_URL
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const parsed = new URL(base);
+  if (parsed.protocol !== 'https:') {
+    throw new Error('License endpoint must use HTTPS exclusively');
+  }
+  const fnName = mode === 'activate' ? 'activate-license' : 'verify-license';
+  return `${base}/functions/v1/${fnName}`;
+}
+
+function resolvePublicKey(publicKeyOverride) {
+  if (isNonEmptyString(publicKeyOverride)) return publicKeyOverride.trim();
+  if (isNonEmptyString(process.env.HUMERA_LICENSE_PUBLIC_KEY_PEM)) {
+    return process.env.HUMERA_LICENSE_PUBLIC_KEY_PEM.trim();
+  }
+  return HUMERA_LICENSE_PUBLIC_KEY_PEM;
+}
+
+function canonicalPayloadForSigning(body) {
+  return {
+    ok: body.ok === true,
+    code: String(body.code ?? ''),
+    status: String(body.status ?? ''),
+    leftDays: typeof body.leftDays === 'number' ? body.leftDays : null,
+    expiresAt: body.expiresAt ?? null,
+    serverTime: body.serverTime ?? null,
+    offlineGraceHours: typeof body.offlineGraceHours === 'number' ? body.offlineGraceHours : 0,
+    requestId: String(body.requestId ?? ''),
+    timestamp: String(body.timestamp ?? ''),
+    hwidHash: String(body.hwidHash ?? ''),
+  };
+}
+
+function verifyEd25519Signature(body, publicKeyPem) {
+  if (!isPlainObject(body) || !isNonEmptyString(body.signature)) {
+    return { ok: false, reason: 'Missing server response signature.' };
+  }
+  try {
+    const canonical = JSON.stringify(canonicalPayloadForSigning(body));
+    const sigBuf = Buffer.from(String(body.signature), 'base64');
+    const verified = crypto.verify(null, Buffer.from(canonical, 'utf8'), publicKeyPem, sigBuf);
+    if (!verified) {
+      return { ok: false, reason: 'Server response signature verification failed.' };
+    }
+    return { ok: true };
+  } catch (_) {
+    return { ok: false, reason: 'Server response signature could not be verified.' };
+  }
+}
+
+function verifySignedLease(lease, expectedHwidHash, publicKeyOverride) {
+  if (!isPlainObject(lease)) {
+    return { ok: false, reason: 'No signed license lease available.' };
+  }
+  if (lease.ok !== true || lease.code !== 'LICENSE_VALID' || lease.status !== 'ACTIVE') {
+    return { ok: false, reason: 'Cached lease is not active.' };
+  }
+  if (expectedHwidHash && lease.hwidHash && lease.hwidHash !== expectedHwidHash) {
+    return { ok: false, reason: 'Cached lease belongs to a different device.' };
+  }
+  const sigCheck = verifyEd25519Signature(lease, resolvePublicKey(publicKeyOverride));
+  if (!sigCheck.ok) return sigCheck;
+
+  const envGrace = Number(process.env.HUMERA_OFFLINE_GRACE_HOURS);
+  const graceHours =
+    Number.isFinite(envGrace) && envGrace >= 0
+      ? Math.min(envGrace, Number(lease.offlineGraceHours) || envGrace)
+      : Number(lease.offlineGraceHours) || 0;
+
+  if (!Number.isFinite(graceHours) || graceHours <= 0) {
+    return { ok: false, reason: 'Offline grace period is disabled.' };
+  }
+
+  const signedAtMs = Date.parse(String(lease.serverTime || lease.timestamp || ''));
+  if (!Number.isFinite(signedAtMs)) {
+    return { ok: false, reason: 'Invalid lease timestamp.' };
+  }
+  const nowMs = Date.now();
+  if (nowMs < signedAtMs - MAX_CLOCK_SKEW_MS) {
+    return { ok: false, reason: 'System clock appears skewed before lease timestamp.' };
+  }
+  if (nowMs - signedAtMs > graceHours * 3600 * 1000) {
+    return { ok: false, reason: 'Offline grace period has expired.' };
+  }
+  if (lease.expiresAt) {
+    const expMs = Date.parse(String(lease.expiresAt));
+    if (Number.isFinite(expMs) && nowMs >= expMs) {
+      return { ok: false, reason: 'License expiry timestamp has passed.' };
+    }
+  }
+  return { ok: true };
 }
 
 /** Removes any occurrence of the given secrets from a piece of text. */
@@ -91,7 +205,7 @@ function makeResult(ok, code, reason, rejected, raw) {
     code: String(code),
     reason: String(reason),
     rejected: rejected === true,
-    raw: raw === undefined ? null : raw
+    raw: raw === undefined ? null : raw,
   };
 }
 
@@ -126,13 +240,6 @@ async function readBodyBounded(body, maxBytes) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/**
- * Validates expiry / remaining-days fields leniently.
- * - Missing or null values are accepted (the backend may omit them).
- * - Unparseable expiry formats are ignored rather than rejected.
- * - Only clear contradictions with `status: ACTIVE` are flagged.
- * Returns an error string, or '' when the response is acceptable.
- */
 function checkExpiryAndDays(body) {
   const { leftDays, expiresAt, serverTime } = body;
 
@@ -153,12 +260,10 @@ function checkExpiryAndDays(body) {
         serverTime !== undefined && serverTime !== null && serverTime !== ''
           ? Date.parse(serverTime)
           : NaN;
-      // Compare against the server's own clock only; never the local clock.
       if (Number.isFinite(serverMs) && expiresMs <= serverMs) {
         return 'The license server reported an active license with an expiry date in the past.';
       }
     }
-    // Unparseable expiresAt: ignore, the backend's status is authoritative.
   }
 
   return '';
@@ -168,14 +273,6 @@ function checkExpiryAndDays(body) {
 /* Provider factory                                                    */
 /* ------------------------------------------------------------------ */
 
-/**
- * @param {object|Function} [options]
- *   Either an options object or, as a shortcut, the app-version getter itself.
- * @param {Function|string} [options.getAppVersion]  () => string | Promise<string>
- *   (also accepted under the names `getVersion` or `appVersion`)
- * @param {number} [options.timeoutMs]  Request timeout, 1000-60000 (default 15000).
- * @returns {(input: {key: string, name?: string, machine?: string, uuid?: string}) => Promise<object>}
- */
 function createLicenseProvider(options) {
   const opts =
     typeof options === 'function' ? { getAppVersion: options } : options || {};
@@ -186,13 +283,19 @@ function createLicenseProvider(options) {
         ? opts.getVersion
         : opts.appVersion;
   const timeoutMs = clampTimeout(opts.timeoutMs);
+  const publicKeyPem = resolvePublicKey(opts.publicKeyPem);
+  const anonKey =
+    opts.anonKey ||
+    process.env.HUMERA_SUPABASE_ANON_KEY ||
+    DEFAULT_SUPABASE_ANON_KEY;
 
   return async function licenseProvider(input) {
-    const { key, uuid, machine } = isPlainObject(input) ? input : {};
+    const { key, uuid, machine, hardwareUuid, deviceName, mode } = isPlainObject(input)
+      ? input
+      : {};
 
     const licenseKey = typeof key === 'string' ? key.trim() : '';
     if (!licenseKey) {
-      // No key can ever be valid; no network request is made.
       return makeResult(
         false,
         'LICENSE_KEY_MISSING',
@@ -202,15 +305,13 @@ function createLicenseProvider(options) {
       );
     }
 
-    // Use the persistent installation UUID. `machine` is only a fallback and
-    // is assumed to already be the project's persistent installation ID.
     const installationId = isNonEmptyString(uuid)
       ? uuid.trim()
       : isNonEmptyString(machine)
         ? machine.trim()
         : '';
-    if (!installationId) {
-      // Local configuration problem, not a verdict on the license.
+    const hwUuid = isNonEmptyString(hardwareUuid) ? hardwareUuid.trim() : '';
+    if (!installationId && !hwUuid) {
       return makeResult(
         false,
         'INSTALLATION_ID_MISSING',
@@ -220,14 +321,33 @@ function createLicenseProvider(options) {
       );
     }
 
-    const secrets = [licenseKey, installationId];
+    const secrets = [licenseKey, installationId, hwUuid];
     const appVersion = await resolveAppVersion(getAppVersion);
+    const requestId = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+
+    let targetUrl;
+    try {
+      targetUrl = resolveEndpointUrl(opts.supabaseUrl, mode === 'activate' ? 'activate' : 'verify');
+    } catch (_) {
+      return makeResult(
+        false,
+        'CONFIGURATION_ERROR',
+        'License server URL must use HTTPS.',
+        false,
+        null
+      );
+    }
 
     const payload = JSON.stringify({
       licenseKey,
       installationId,
+      hardwareUuid: hwUuid,
+      deviceName: isNonEmptyString(deviceName) ? deviceName.trim() : '',
       appVersion,
-      platform: process.platform
+      platform: process.platform,
+      requestId,
+      timestamp,
     });
 
     const controller = new AbortController();
@@ -241,18 +361,22 @@ function createLicenseProvider(options) {
     let bodyText = '';
 
     try {
-      // undici does not follow redirects by default, so a 3xx is treated as a
-      // temporary failure below and there is no HTTP fallback path.
-      const res = await request(VERIFY_URL, {
+      const headers = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'x-request-id': requestId,
+      };
+      if (isNonEmptyString(anonKey)) {
+        headers.apikey = anonKey;
+      }
+
+      const res = await request(targetUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
+        headers,
         body: payload,
         signal: controller.signal,
         headersTimeout: timeoutMs,
-        bodyTimeout: timeoutMs
+        bodyTimeout: timeoutMs,
       });
 
       httpStatus = res.statusCode;
@@ -290,7 +414,6 @@ function createLicenseProvider(options) {
           null
         );
       }
-      // Fixed message only: the underlying error text is never forwarded.
       return makeResult(
         false,
         'NETWORK_ERROR',
@@ -302,9 +425,8 @@ function createLicenseProvider(options) {
       clearTimeout(timer);
     }
 
-    // Parse the body (if any). Parsing problems are handled per status below.
     let body = null;
-    let parseState = 'ok'; // 'ok' | 'empty' | 'malformed'
+    let parseState = 'ok';
     if (!bodyText || !bodyText.trim()) {
       parseState = 'empty';
     } else {
@@ -317,7 +439,6 @@ function createLicenseProvider(options) {
 
     const bodyIsObject = parseState === 'ok' && isPlainObject(body);
     if (bodyIsObject) {
-      // Local version is added for OCEAN's news/about flow; all server fields kept.
       body.appVersion = appVersion;
     }
     const raw = bodyIsObject ? body : null;
@@ -327,7 +448,6 @@ function createLicenseProvider(options) {
       ? safeBackendMessage(body.message, secrets)
       : '';
 
-    // --- Temporary failures: 429 and 5xx never count as a license verdict ---
     if (httpStatus === 429) {
       return makeResult(
         false,
@@ -347,7 +467,6 @@ function createLicenseProvider(options) {
       );
     }
 
-    // --- Empty / malformed / non-object bodies ---
     if (parseState === 'empty') {
       return makeResult(
         false,
@@ -367,7 +486,6 @@ function createLicenseProvider(options) {
       );
     }
 
-    // --- Definitive rejection (also honoured on 4xx, since PHP may use them) ---
     if (body.ok !== true && DEFINITIVE_REJECTION_CODES.has(backendCode)) {
       return makeResult(
         false,
@@ -378,46 +496,51 @@ function createLicenseProvider(options) {
       );
     }
 
-    // --- Backend-reported temporary codes on any status ---
-    if (backendCode === 'RATE_LIMITED' || backendCode === 'SERVICE_UNAVAILABLE') {
+    if (backendCode === 'RATE_LIMITED' || backendCode === 'SERVICE_UNAVAILABLE' || backendCode === 'REPLAY_DETECTED' || backendCode === 'STALE_REQUEST') {
       return makeResult(
         false,
         backendCode,
-        backendMessage ||
-          (backendCode === 'RATE_LIMITED'
-            ? 'Too many license requests. Please wait a moment and try again.'
-            : 'The license service is temporarily unavailable. Please try again later.'),
+        backendMessage || 'The license service could not complete verification. Please try again.',
         false,
         raw
       );
     }
 
-    // --- Success path: every condition must hold ---
     if (
       httpStatus === 200 &&
       body.ok === true &&
       backendCode === 'LICENSE_VALID' &&
       body.status === 'ACTIVE'
     ) {
+      if (body.requestId !== requestId) {
+        return makeResult(false, 'INVALID_RESPONSE', 'Response request ID mismatch.', false, raw);
+      }
+      const respTs = Date.parse(String(body.timestamp || ''));
+      if (!Number.isFinite(respTs) || Math.abs(Date.now() - respTs) > MAX_CLOCK_SKEW_MS) {
+        return makeResult(false, 'STALE_RESPONSE', 'License server response timestamp is outside the allowed window.', false, raw);
+      }
+      const sigCheck = verifyEd25519Signature(body, publicKeyPem);
+      if (!sigCheck.ok) {
+        return makeResult(false, 'INVALID_SIGNATURE', sigCheck.reason, false, raw);
+      }
       const problem = checkExpiryAndDays(body);
       if (problem) {
-        // Contradictory data: fail closed, but do not call it a license verdict.
         return makeResult(false, 'INVALID_RESPONSE', problem, false, raw);
       }
+      body.signedLease = canonicalPayloadForSigning(body);
+      body.signedLease.signature = body.signature;
       return makeResult(true, 'LICENSE_VALID', 'License verified.', false, raw);
     }
 
-    // --- Anything else (unknown code, 3xx, other 4xx, ok:true but wrong shape) ---
-    // Deliberately NOT mapped to LICENSE_INVALID: unknown errors are temporary.
-    // A LICENSE_VALID code that failed the approval checks above is inconsistent data,
-    // so it is reported as INVALID_RESPONSE rather than echoing a misleading "valid" code.
-    const unknownCode = backendCode === 'LICENSE_VALID'
-      ? 'INVALID_RESPONSE'
-      : /^[A-Z0-9_]{1,64}$/.test(backendCode)
-      ? backendCode
-      : httpStatus === 200
+    const unknownCode =
+      backendCode === 'LICENSE_VALID'
         ? 'INVALID_RESPONSE'
-        : 'HTTP_ERROR';
+        : /^[A-Z0-9_]{1,64}$/.test(backendCode)
+          ? backendCode
+          : httpStatus === 200
+            ? 'INVALID_RESPONSE'
+            : 'HTTP_ERROR';
+
     return makeResult(
       false,
       unknownCode,
@@ -432,5 +555,7 @@ function createLicenseProvider(options) {
 }
 
 module.exports = {
-  createLicenseProvider
+  createLicenseProvider,
+  verifySignedLease,
+  HUMERA_LICENSE_PUBLIC_KEY_PEM,
 };

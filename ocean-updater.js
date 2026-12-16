@@ -1,5 +1,5 @@
 /**
- * OCEAN UPDATER — R2-hosted Setup updates (installed NSIS only).
+ * OCEAN / HUMERA PRO UPDATER — Supabase app_releases primary + R2 fallback (installed NSIS only).
  * Portable builds are skipped.
  */
 const { app, BrowserWindow, ipcMain } = require('electron');
@@ -8,7 +8,7 @@ const fs = require('fs');
 const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const R2_BASE = (
   process.env.OCEAN_UPDATE_BASE ||
@@ -17,6 +17,10 @@ const R2_BASE = (
 
 const LATEST_URL =
   process.env.OCEAN_UPDATE_LATEST_URL || `${R2_BASE}/latest.json`;
+
+const SUPABASE_LATEST_RELEASE_URL =
+  process.env.HUMERA_LATEST_RELEASE_URL ||
+  'https://cynzyddafxgwhezmviog.supabase.co/functions/v1/latest-release?channel=stable';
 
 /** @type {import('electron').BrowserWindow | null} */
 let updaterWindow = null;
@@ -76,13 +80,18 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function fetchText(url, timeoutMs = 20000) {
+function fetchText(url, timeoutMs = 20000, redirectsLeft = 4) {
   return new Promise((resolve, reject) => {
     const lib = String(url).startsWith('https') ? https : http;
     const req = lib.get(url, { timeout: timeoutMs }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        fetchText(res.headers.location, timeoutMs).then(resolve, reject);
+        if (redirectsLeft <= 0) {
+          reject(new Error('Too many redirects'));
+          return;
+        }
+        const nextUrl = new URL(res.headers.location, url).toString();
+        fetchText(nextUrl, timeoutMs, redirectsLeft - 1).then(resolve, reject);
         return;
       }
       if (res.statusCode !== 200) {
@@ -102,60 +111,115 @@ function fetchText(url, timeoutMs = 20000) {
   });
 }
 
-function downloadFile(url, destPath, onProgress) {
+/**
+ * Resumable download: writes to `<destPath>.part`, resumes via HTTP Range on interrupted
+ * transfers, and atomically renames to `destPath` upon completion.
+ */
+function downloadFile(url, destPath, onProgress, redirectsLeft = 5) {
   return new Promise((resolve, reject) => {
-    const lib = String(url).startsWith('https') ? https : http;
-    const file = fs.createWriteStream(destPath);
+    const partPath = `${destPath}.part`;
+    let existingSize = 0;
+    try {
+      if (fs.existsSync(partPath)) {
+        existingSize = fs.statSync(partPath).size || 0;
+      }
+    } catch (_) {
+      existingSize = 0;
+    }
+
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+      reject(new Error('Update download URL must use HTTPS'));
+      return;
+    }
+
+    const lib = parsed.protocol === 'https:' ? https : http;
+    const headers = existingSize > 0 ? { Range: `bytes=${existingSize}-` } : {};
+    let file = null;
     let settled = false;
 
-    const fail = (err) => {
+    const fail = (err, keepPart = true) => {
       if (settled) return;
       settled = true;
       try {
-        file.close();
+        if (file) file.close();
       } catch (_) {}
-      try {
-        fs.unlinkSync(destPath);
-      } catch (_) {}
+      if (!keepPart) {
+        try {
+          fs.unlinkSync(partPath);
+        } catch (_) {}
+      }
       reject(err);
     };
 
-    const req = lib.get(url, { timeout: 120000 }, (res) => {
+    const req = lib.get(url, { timeout: 120000, headers }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        file.close();
+        res.resume();
+        if (redirectsLeft <= 0) {
+          fail(new Error('Too many redirects'), false);
+          return;
+        }
+        const nextUrl = new URL(res.headers.location, url).toString();
+        downloadFile(nextUrl, destPath, onProgress, redirectsLeft - 1).then(resolve, reject);
+        return;
+      }
+
+      // If server returns 416 Range Not Satisfiable, clear stale .part and restart cleanly.
+      if (res.statusCode === 416 && existingSize > 0) {
+        res.resume();
         try {
-          fs.unlinkSync(destPath);
+          fs.unlinkSync(partPath);
         } catch (_) {}
-        downloadFile(res.headers.location, destPath, onProgress).then(resolve, reject);
-        res.resume();
+        downloadFile(url, destPath, onProgress, redirectsLeft).then(resolve, reject);
         return;
       }
-      if (res.statusCode !== 200) {
-        fail(new Error(`Download HTTP ${res.statusCode}`));
+
+      if (res.statusCode !== 200 && res.statusCode !== 206) {
         res.resume();
+        fail(new Error(`Download HTTP ${res.statusCode}`), false);
         return;
       }
-      const total = parseInt(res.headers['content-length'] || '0', 10) || 0;
-      let received = 0;
+
+      const isPartial = res.statusCode === 206 && existingSize > 0;
+      const offset = isPartial ? existingSize : 0;
+      const contentLen = parseInt(res.headers['content-length'] || '0', 10) || 0;
+      const total = contentLen > 0 ? offset + contentLen : 0;
+      let received = offset;
+
+      file = fs.createWriteStream(partPath, { flags: isPartial ? 'a' : 'w' });
+      file.on('error', (err) => fail(err, true));
+
       res.on('data', (chunk) => {
         received += chunk.length;
         if (typeof onProgress === 'function') {
           const pct = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0;
-          onProgress({ received, total, percent: pct });
+          onProgress({ received, total, percent: pct, resumed: isPartial });
         }
       });
+
+      res.on('error', (err) => fail(err, true));
       res.pipe(file);
+
       file.on('finish', () => {
         file.close(() => {
           if (settled) return;
-          settled = true;
-          resolve({ path: destPath, bytes: received });
+          try {
+            if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+            fs.renameSync(partPath, destPath);
+            settled = true;
+            resolve({ path: destPath, bytes: received, resumed: isPartial });
+          } catch (renameErr) {
+            fail(renameErr, true);
+          }
         });
       });
     });
-    req.on('error', fail);
-    req.on('timeout', () => fail(new Error('download timeout')));
-    file.on('error', fail);
+
+    req.on('error', (err) => fail(err, true));
+    req.on('timeout', () => {
+      req.destroy();
+      fail(new Error('download timeout'), true);
+    });
   });
 }
 
@@ -164,8 +228,39 @@ function sha256File(filePath) {
     const hash = crypto.createHash('sha256');
     const stream = fs.createReadStream(filePath);
     stream.on('data', (d) => hash.update(d));
-    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('end', () => resolve(hash.digest('hex').toLowerCase()));
     stream.on('error', reject);
+  });
+}
+
+function verifyAuthenticodeSignature(filePath) {
+  if (process.platform !== 'win32') {
+    return Promise.resolve({ supported: false, valid: true, status: 'NotSupported' });
+  }
+  return new Promise((resolve) => {
+    const escaped = String(filePath).replace(/'/g, "''");
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `(Get-AuthenticodeSignature -FilePath '${escaped}').Status`,
+      ],
+      { windowsHide: true, timeout: 10000, encoding: 'utf8' },
+      (err, stdout) => {
+        if (err) {
+          resolve({ supported: true, valid: false, status: 'CheckError' });
+          return;
+        }
+        const status = String(stdout || '').trim();
+        resolve({
+          supported: true,
+          valid: status === 'Valid',
+          status: status || 'Unknown',
+        });
+      }
+    );
   });
 }
 
@@ -191,7 +286,7 @@ function createUpdaterWindow() {
     minimizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'OCEAN',
+    title: 'HUMERA PRO',
     backgroundColor: '#0b1220',
     ...(icon ? { icon } : {}),
     webPreferences: {
@@ -211,7 +306,32 @@ function createUpdaterWindow() {
   return updaterWindow;
 }
 
-async function fetchLatestManifest() {
+async function fetchSupabaseReleaseManifest() {
+  const raw = await fetchText(SUPABASE_LATEST_RELEASE_URL, 10000);
+  const payload = JSON.parse(raw);
+  const rel = payload && payload.release;
+  if (!rel || !rel.is_published || !rel.version || !rel.download_url) {
+    return null;
+  }
+  const parsedUrl = new URL(String(rel.download_url).trim());
+  if (parsedUrl.protocol !== 'https:') {
+    throw new Error('Published release URL must use HTTPS');
+  }
+  return {
+    source: 'supabase',
+    version: String(rel.version).trim(),
+    releaseChannel: String(rel.release_channel || 'stable').trim(),
+    url: parsedUrl.toString(),
+    fileName: String(rel.file_name || '').trim(),
+    sha256: String(rel.sha256 || '').trim().toLowerCase(),
+    notes: String(rel.release_notes || '').trim(),
+    isMandatory: Boolean(rel.is_mandatory),
+    minSupportedVersion: rel.min_supported_version ? String(rel.min_supported_version).trim() : null,
+    publishedAt: rel.published_at || null,
+  };
+}
+
+async function fetchR2ReleaseManifest() {
   const raw = await fetchText(LATEST_URL);
   const data = JSON.parse(raw);
   if (!data || !data.version) throw new Error('latest.json invalid');
@@ -222,17 +342,34 @@ async function fetchLatestManifest() {
   }
   if (!url) throw new Error('latest.json missing url/file');
   return {
+    source: 'r2',
     version: String(data.version).trim(),
+    releaseChannel: 'stable',
     url,
+    fileName: String(data.file || '').trim(),
     sha256: String(data.sha256 || '').trim().toLowerCase(),
     notes: String(data.notes || '').trim(),
+    isMandatory: Boolean(data.is_mandatory),
+    minSupportedVersion: data.min_supported_version ? String(data.min_supported_version).trim() : null,
+    publishedAt: data.published_at || null,
   };
 }
 
+async function fetchLatestManifest() {
+  try {
+    const supa = await fetchSupabaseReleaseManifest();
+    if (supa) return supa;
+  } catch (err) {
+    console.warn('[OCEAN UPDATER] Supabase release metadata unavailable, falling back to R2:', err?.message || err);
+  }
+  return fetchR2ReleaseManifest();
+}
+
 function resolveInstalledExePath() {
-  // After NSIS install — same folder as current packaged exe, or sibling OCEAN.exe
   const dir = path.dirname(process.execPath);
   const candidates = [
+    path.join(dir, 'HUMERA PRO.exe'),
+    path.join(dir, 'HUMERA TRAVELS.exe'),
     path.join(dir, 'OCEAN.exe'),
     process.execPath,
     path.join(dir, 'OCEAN Form Fill.exe'),
@@ -251,7 +388,6 @@ function writeAndRunInstaller(setupPath) {
   const exePath = resolveInstalledExePath();
   const setupEsc = setupPath.replace(/"/g, '');
   const exeEsc = exePath.replace(/"/g, '');
-  // Wait for app exit, silent install, then relaunch
   const bat = [
     '@echo off',
     'setlocal',
@@ -271,7 +407,7 @@ function writeAndRunInstaller(setupPath) {
 }
 
 /**
- * Check R2 for newer Setup. Returns { update: boolean, ... }
+ * Check Supabase app_releases (with R2 fallback) for newer Setup.
  */
 async function checkForUpdate() {
   if (!isInstalledBuild()) {
@@ -285,8 +421,16 @@ async function checkForUpdate() {
   const latest = await fetchLatestManifest();
   const current = app.getVersion();
   const newer = compareVersions(latest.version, current) > 0;
+  const belowMinimum = Boolean(
+    latest.minSupportedVersion && compareVersions(current, latest.minSupportedVersion) < 0
+  );
+  const mandatory = Boolean(latest.isMandatory || belowMinimum);
   return {
-    update: newer,
+    update: newer || belowMinimum,
+    mandatory,
+    minSupportedVersion: latest.minSupportedVersion,
+    releaseChannel: latest.releaseChannel,
+    source: latest.source,
     current,
     latest: latest.version,
     url: latest.url,
@@ -300,8 +444,11 @@ async function runUpdateFlow(manifest) {
   if (updateBusy) return { ok: false, error: 'busy' };
   updateBusy = true;
   try {
+    if (!manifest.sha256 || !/^[a-f0-9]{64}$/i.test(manifest.sha256)) {
+      throw new Error('Release missing valid SHA-256 checksum — refusing unverified installer');
+    }
+
     createUpdaterWindow();
-    // wait for window load briefly
     await new Promise((r) => setTimeout(r, 400));
 
     sendToUpdater('updater:state', {
@@ -315,7 +462,7 @@ async function runUpdateFlow(manifest) {
 
     const tmpDir = path.join(app.getPath('temp'), 'ocean-updater');
     fs.mkdirSync(tmpDir, { recursive: true });
-    const dest = path.join(tmpDir, `OCEAN-Setup-${manifest.version}.exe`);
+    const dest = path.join(tmpDir, `HUMERA-PRO-Setup-${manifest.version}.exe`);
 
     await downloadFile(manifest.url, dest, ({ percent, received, total }) => {
       sendToUpdater('updater:progress', {
@@ -328,16 +475,23 @@ async function runUpdateFlow(manifest) {
       });
     });
 
-    if (manifest.sha256) {
-      sendToUpdater('updater:state', {
-        phase: 'verify',
-        percent: 100,
-        message: 'Verifying file…',
-      });
-      const hash = await sha256File(dest);
-      if (hash !== manifest.sha256) {
-        throw new Error('SHA256 mismatch — update aborted');
-      }
+    sendToUpdater('updater:state', {
+      phase: 'verify',
+      percent: 100,
+      message: 'Verifying SHA-256 & signature…',
+    });
+
+    const hash = await sha256File(dest);
+    if (hash !== String(manifest.sha256).toLowerCase()) {
+      try {
+        fs.unlinkSync(dest);
+      } catch (_) {}
+      throw new Error('SHA256 mismatch — update aborted');
+    }
+
+    const sig = await verifyAuthenticodeSignature(dest);
+    if (process.env.HUMERA_REQUIRE_SIGNATURE === '1' && sig.supported && !sig.valid) {
+      throw new Error(`Digital signature verification failed (${sig.status})`);
     }
 
     sendToUpdater('updater:state', {
@@ -372,11 +526,6 @@ async function runUpdateFlow(manifest) {
   }
 }
 
-/**
- * Call at app startup — before license / main UI.
- * Opens OCEAN UPDATER and installs if newer Setup on R2.
- * Returns { started: true } only when install+restart was triggered.
- */
 async function checkAndOfferUpdate() {
   try {
     if (!isInstalledBuild()) {
@@ -392,9 +541,12 @@ async function checkAndOfferUpdate() {
       url: info.url,
       sha256: info.sha256,
       notes: info.notes,
+      source: info.source,
     };
-    // Auto-download + replace + restart (no ask)
     const flow = await runUpdateFlow(manifest);
+    if (!flow.ok && info.mandatory) {
+      return { ...info, started: false, mandatoryBlocked: true, error: flow.error };
+    }
     return { ...info, started: !!flow.ok };
   } catch (e) {
     console.warn('[OCEAN UPDATER] check failed', e?.message || e);
@@ -407,6 +559,7 @@ function registerUpdaterIpc() {
     current: app.getVersion(),
     r2Base: R2_BASE,
     latestUrl: LATEST_URL,
+    supabaseLatestUrl: SUPABASE_LATEST_RELEASE_URL,
     portable: isPortableBuild(),
     installed: isInstalledBuild(),
   }));
@@ -440,6 +593,12 @@ function registerUpdaterIpc() {
 module.exports = {
   R2_BASE,
   LATEST_URL,
+  SUPABASE_LATEST_RELEASE_URL,
+  compareVersions,
+  downloadFile,
+  sha256File,
+  verifyAuthenticodeSignature,
+  fetchLatestManifest,
   isPortableBuild,
   isInstalledBuild,
   checkForUpdate,
