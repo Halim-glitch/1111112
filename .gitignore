@@ -11,3 +11,4 @@ web/dist/
 *.tmp
 *.tsbuildinfo
 supabase/.temp/
+.vercel/
