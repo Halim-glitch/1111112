@@ -1,0 +1,132 @@
+import React, { useState } from 'react';
+import { UserPlus, X } from 'lucide-react';
+import { provisionDownlineUser } from '../lib/api';
+import { AppRole, CHILD_ROLE_MAP, ROLE_LABEL_MAP } from '../lib/types';
+
+export function CreateChildModal({
+  parentRole,
+  availableQuota,
+  onClose,
+  onCreated,
+}: {
+  parentRole: AppRole;
+  availableQuota: number;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const childRole = CHILD_ROLE_MAP[parentRole];
+  const [email, setEmail] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [password, setPassword] = useState('');
+  const [initialQuota, setInitialQuota] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!childRole) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await provisionDownlineUser({
+        email: email.trim(),
+        password,
+        fullName: fullName.trim(),
+        initialQuota: Number(initialQuota) || 0,
+      });
+      onCreated();
+      onClose();
+    } catch (err) {
+      setError((err as Error).message || 'Could not create user.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="create-child-title">
+      <div className="glass-card modal-box" style={{ maxWidth: 460 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+          <h3 id="create-child-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <UserPlus size={18} color="var(--cyan)" />
+            Create {ROLE_LABEL_MAP[childRole]} Account
+          </h3>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close">
+            <X size={15} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+              Full Name
+            </label>
+            <input
+              className="input-field"
+              type="text"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder={`e.g. ${ROLE_LABEL_MAP[childRole]} Name`}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+              Email Address
+            </label>
+            <input
+              className="input-field"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="user@domain.com"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+              Initial Password (min 8 characters)
+            </label>
+            <input
+              className="input-field"
+              type="password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+              Initial Quota Allocation (Your available pool: {availableQuota})
+            </label>
+            <input
+              className="input-field"
+              type="number"
+              min={0}
+              max={availableQuota}
+              value={initialQuota}
+              onChange={(e) => setInitialQuota(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </div>
+
+          {error && <div className="pill pill-danger" style={{ padding: '8px 12px', borderRadius: 10 }}>{error}</div>}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Creating…' : `Create ${ROLE_LABEL_MAP[childRole]}`}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

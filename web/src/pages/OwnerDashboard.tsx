@@ -1,0 +1,732 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  FileText,
+  GitBranch,
+  KeyRound,
+  LayoutDashboard,
+  PackageCheck,
+  Search,
+  Settings,
+  Sliders,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  adjustOwnerQuota,
+  fetchAccessibleLicenses,
+  fetchAllReleases,
+  fetchAuditLogs,
+  fetchKeyLogs,
+  fetchOwnerAnalytics,
+  fetchQuotaLogs,
+  fetchSystemSettings,
+  publishAppRelease,
+  toggleUserActive,
+  updateSystemSetting,
+} from '../lib/api';
+import {
+  AppRelease,
+  KeyLog,
+  LicenseKey,
+  MemberBreakdown,
+  OwnerAnalytics,
+  ROLE_LABEL_MAP,
+} from '../lib/types';
+import { DashboardShell, type NavItem } from '../components/DashboardShell';
+import { HierarchyTree } from '../components/HierarchyTree';
+import { CreateChildModal } from '../components/CreateChildModal';
+import { QuotaModal } from '../components/QuotaModal';
+import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
+
+export function OwnerDashboard() {
+  const { profile } = useAuth();
+  const [activeTab, setActiveTab] = useState('overview');
+  const [analytics, setAnalytics] = useState<OwnerAnalytics | null>(null);
+  const [licenses, setLicenses] = useState<LicenseKey[]>([]);
+  const [releases, setReleases] = useState<AppRelease[]>([]);
+  const [keyLogs, setKeyLogs] = useState<KeyLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<Awaited<ReturnType<typeof fetchAuditLogs>>>([]);
+  const [quotaLogs, setQuotaLogs] = useState<Awaited<ReturnType<typeof fetchQuotaLogs>>>([]);
+  const [settings, setSettings] = useState<Array<{ key: string; value: unknown; description: string; updated_at: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [showCreateAdmin, setShowCreateAdmin] = useState(false);
+  const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
+  const [ownerPoolInput, setOwnerPoolInput] = useState('');
+
+  // Release form
+  const [relVersion, setRelVersion] = useState('1.1.2');
+  const [relChannel, setRelChannel] = useState<'stable' | 'beta' | 'canary'>('stable');
+  const [relUrl, setRelUrl] = useState('');
+  const [relFileName, setRelFileName] = useState('HUMERA-PRO-Setup-1.1.2.exe');
+  const [relFileSize, setRelFileSize] = useState('');
+  const [relSha, setRelSha] = useState('');
+  const [relMinVer, setRelMinVer] = useState('1.1.0');
+  const [relNotes, setRelNotes] = useState('');
+  const [relLatest, setRelLatest] = useState(true);
+  const [relMandatory, setRelMandatory] = useState(false);
+  const [relPublished, setRelPublished] = useState(true);
+
+  // Settings form
+  const [licenseFormat, setLicenseFormat] = useState('HUMERA-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX');
+  const [offlineGraceHours, setOfflineGraceHours] = useState(0);
+  const [allowSellerReset, setAllowSellerReset] = useState(false);
+  const [desktopNewsJson, setDesktopNewsJson] = useState('{"date":"","items":[]}');
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [ownerStats, licList, relList, kl, al, ql, cfg] = await Promise.all([
+        fetchOwnerAnalytics(),
+        fetchAccessibleLicenses(),
+        fetchAllReleases(),
+        fetchKeyLogs(),
+        fetchAuditLogs(),
+        fetchQuotaLogs(),
+        fetchSystemSettings(),
+      ]);
+      setAnalytics(ownerStats);
+      setLicenses(licList);
+      setReleases(relList);
+      setKeyLogs(kl);
+      setAuditLogs(al);
+      setQuotaLogs(ql);
+      setSettings(cfg);
+
+      const ownerRow = ownerStats.breakdown_by_user.find((u) => u.role === 'owner');
+      if (ownerRow) setOwnerPoolInput(String(ownerRow.quota_limit));
+
+      const fmt = cfg.find((s) => s.key === 'license_format')?.value;
+      if (typeof fmt === 'string') setLicenseFormat(fmt);
+      const grace = cfg.find((s) => s.key === 'offline_grace_hours')?.value;
+      if (grace !== undefined) setOfflineGraceHours(Number(grace) || 0);
+      const sellerReset = cfg.find((s) => s.key === 'allow_seller_device_reset')?.value;
+      setAllowSellerReset(Boolean(sellerReset));
+      const news = cfg.find((s) => s.key === 'desktop_news')?.value;
+      if (news !== undefined) setDesktopNewsJson(JSON.stringify(news, null, 2));
+    } catch (err) {
+      setError((err as Error).message || 'Failed to load Owner console.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const members = analytics?.breakdown_by_user ?? [];
+  const ownerMember = members.find((m) => m.id === profile?.id);
+  const ownerAvailable = ownerMember?.available_quota ?? 0;
+
+  const searchMatches = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    if (!q) return { users: [] as MemberBreakdown[], licenses: [] as LicenseKey[] };
+    return {
+      users: members.filter(
+        (m) =>
+          m.email.toLowerCase().includes(q) ||
+          m.full_name.toLowerCase().includes(q) ||
+          m.role.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q),
+      ),
+      licenses: licenses.filter(
+        (l) =>
+          l.key_prefix.toLowerCase().includes(q) ||
+          (l.device_name ?? '').toLowerCase().includes(q) ||
+          l.status.toLowerCase().includes(q) ||
+          l.id.toLowerCase().includes(q),
+      ),
+    };
+  }, [globalSearch, members, licenses]);
+
+  const handleAdjustOwnerPool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      await adjustOwnerQuota(Number(ownerPoolInput), 'Owner quota pool adjustment');
+      setNotice('Owner root quota pool updated.');
+      await loadData();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleSaveRelease = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      await publishAppRelease({
+        version: relVersion.trim(),
+        releaseChannel: relChannel,
+        downloadUrl: relUrl.trim(),
+        fileName: relFileName.trim(),
+        fileSize: relFileSize ? Number(relFileSize) : null,
+        sha256: relSha.trim(),
+        releaseNotes: relNotes.trim(),
+        isLatest: relLatest,
+        isMandatory: relMandatory,
+        isPublished: relPublished,
+        minSupportedVersion: relMinVer.trim() || null,
+      });
+      setNotice(`Release v${relVersion.trim()} (${relChannel}) saved.`);
+      await loadData();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    try {
+      const parsedNews = JSON.parse(desktopNewsJson);
+      await Promise.all([
+        updateSystemSetting('license_format', licenseFormat.trim()),
+        updateSystemSetting('offline_grace_hours', Math.max(0, Number(offlineGraceHours) || 0)),
+        updateSystemSetting('allow_seller_device_reset', allowSellerReset),
+        updateSystemSetting('desktop_news', parsedNews),
+      ]);
+      setNotice('System settings saved.');
+      await loadData();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const navItems: NavItem[] = [
+    { id: 'overview', label: 'Executive Overview', icon: <LayoutDashboard size={16} /> },
+    { id: 'tree', label: 'Hierarchy Tree', icon: <GitBranch size={16} /> },
+    { id: 'search', label: 'Global Search', icon: <Search size={16} /> },
+    { id: 'branches', label: 'Branch Management', icon: <Users size={16} /> },
+    { id: 'quotas', label: 'Quota Management', icon: <Sliders size={16} /> },
+    { id: 'licenses', label: 'License Management', icon: <KeyRound size={16} /> },
+    { id: 'releases', label: 'Release Management', icon: <PackageCheck size={16} /> },
+    { id: 'audit', label: 'Audit Log', icon: <FileText size={16} /> },
+    { id: 'settings', label: 'System Settings', icon: <Settings size={16} /> },
+  ];
+
+  return (
+    <DashboardShell
+      title="HUMERA PRO — Owner Master Console"
+      subtitle="Global hierarchy control, multi-tier license analytics, quota pools, releases, and audit governance"
+      navItems={navItems}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      onRefresh={() => void loadData()}
+      refreshing={loading}
+    >
+      {error && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{error}</div>}
+      {notice && <div className="pill pill-ok" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{notice}</div>}
+
+      {activeTab === 'overview' && analytics && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="stat-grid">
+            <div className="stat-tile">
+              <div className="stat-label">Total Users</div>
+              <div className="stat-value" style={{ color: 'var(--cyan)' }}>{analytics.users.total}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Admins {analytics.users.admin} • Masters {analytics.users.master} • Super Sellers {analytics.users.super_seller} • Sellers {analytics.users.seller}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">Total Generated Keys</div>
+              <div className="stat-value">{analytics.licenses.total}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Draft {analytics.licenses.draft} • Published {analytics.licenses.published} • Active {analytics.licenses.active}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">Expired / Revoked / Blocked</div>
+              <div className="stat-value" style={{ color: 'var(--warn)' }}>
+                {analytics.licenses.expired + analytics.licenses.revoked + analytics.licenses.blocked}
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Exp {analytics.licenses.expired} • Rev {analytics.licenses.revoked} • Blk {analytics.licenses.blocked}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">Activations & Verifications</div>
+              <div className="stat-value" style={{ color: 'var(--ok)' }}>{analytics.licenses.total_activations}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                OK {analytics.verification_successes} • Failures {analytics.verification_failures}
+              </div>
+            </div>
+          </div>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700 }}>Key Generation Breakdown by Role</h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Role</th>
+                    <th>Keys Generated</th>
+                    <th>Active Keys</th>
+                    <th>Published Keys</th>
+                    <th>Draft Keys</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.breakdown_by_role.map((r) => (
+                    <tr key={r.role}>
+                      <td><span className="pill pill-purple">{ROLE_LABEL_MAP[r.role]}</span></td>
+                      <td>{r.keys_generated}</td>
+                      <td style={{ color: 'var(--ok)' }}>{r.active_keys}</td>
+                      <td style={{ color: 'var(--cyan)' }}>{r.published_keys}</td>
+                      <td>{r.draft_keys}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700 }}>
+              User-wise Key Generation & Assignment Breakdown
+            </h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Quota (Avail / Limit)</th>
+                    <th>Generated (Original Creator)</th>
+                    <th>Assigned Currently</th>
+                    <th>Active Keys</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.breakdown_by_user.map((u) => (
+                    <tr key={u.id}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{u.full_name || u.email}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{u.email}</div>
+                      </td>
+                      <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[u.role]}</span></td>
+                      <td>{u.available_quota} / {u.quota_limit}</td>
+                      <td>{u.keys_generated}</td>
+                      <td>{u.keys_assigned}</td>
+                      <td style={{ color: 'var(--ok)', fontWeight: 700 }}>{u.active_keys}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Activity size={16} color="var(--cyan)" /> Recent Global Activity
+            </h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Key</th>
+                    <th>Actor</th>
+                    <th>Device</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.recent_activity.map((a) => (
+                    <tr key={a.id}>
+                      <td><span className="pill pill-cyan">{a.event_type}</span></td>
+                      <td className="mono" style={{ fontSize: 12 }}>{a.key_prefix || '—'}</td>
+                      <td>{a.actor_email || 'System / Desktop'}</td>
+                      <td>{a.device_name || '—'}</td>
+                      <td style={{ fontSize: 12 }}>{new Date(a.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'tree' && profile && (
+        <section className="glass-card" style={{ padding: 18 }}>
+          <h2 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>Global Organization Hierarchy</h2>
+          <HierarchyTree members={members} rootId={profile.id} />
+        </section>
+      )}
+
+      {activeTab === 'search' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700 }}>Global Search (Users & Licenses)</h2>
+            <input
+              className="input-field"
+              placeholder="Search by user email, name, role, license prefix, device name, or UUID…"
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+            />
+          </section>
+
+          {globalSearch.trim() && (
+            <>
+              <section className="glass-card" style={{ padding: 18 }}>
+                <h3 style={{ margin: '0 0 10px', fontSize: 14.5 }}>Matching Users ({searchMatches.users.length})</h3>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>Email</th><th>Name</th><th>Role</th><th>Quota</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {searchMatches.users.map((u) => (
+                        <tr key={u.id}>
+                          <td>{u.email}</td>
+                          <td>{u.full_name}</td>
+                          <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[u.role]}</span></td>
+                          <td>{u.available_quota} / {u.quota_limit}</td>
+                          <td><span className={`pill ${u.is_active ? 'pill-ok' : 'pill-danger'}`}>{u.is_active ? 'Active' : 'Disabled'}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="glass-card" style={{ padding: 18 }}>
+                <h3 style={{ margin: '0 0 10px', fontSize: 14.5 }}>Matching Licenses ({searchMatches.licenses.length})</h3>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>Prefix</th><th>Status</th><th>Device</th><th>Duration</th><th>Expires</th></tr>
+                    </thead>
+                    <tbody>
+                      {searchMatches.licenses.map((l) => (
+                        <tr key={l.id}>
+                          <td className="mono">{l.key_prefix}</td>
+                          <td><span className={`pill pill-${l.status}`}>{l.status}</span></td>
+                          <td>{l.device_name || '—'}</td>
+                          <td>{l.duration_days}d</td>
+                          <td>{l.expires_at ? new Date(l.expires_at).toLocaleDateString() : 'On activation'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'branches' && (
+        <section className="glass-card" style={{ padding: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Global Branch & User Management</h2>
+              <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                Create Admin branches and manage activation across all downline tiers.
+              </p>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateAdmin(true)}>
+              <UserPlus size={14} /> Create Admin
+            </button>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Role</th>
+                  <th>Quota (Avail / Limit)</th>
+                  <th>Keys Gen</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {members
+                  .filter((m) => m.role !== 'owner')
+                  .map((m) => (
+                    <tr key={m.id}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{m.full_name || m.email}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{m.email}</div>
+                      </td>
+                      <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
+                      <td>{m.available_quota} / {m.quota_limit}</td>
+                      <td>{m.keys_generated}</td>
+                      <td><span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Disabled'}</span></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {m.parent_id === profile?.id && (
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
+                              <Sliders size={12} /> Quota
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
+                            onClick={() => void toggleUserActive(m.id, !m.is_active, 'Owner toggle').then(loadData)}
+                          >
+                            {m.is_active ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {activeTab === 'quotas' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700 }}>Owner Root Quota Pool</h2>
+            <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Current available root pool: <strong style={{ color: 'var(--cyan)' }}>{ownerAvailable}</strong>
+            </p>
+            <form onSubmit={handleAdjustOwnerPool} style={{ display: 'flex', gap: 10, alignItems: 'center', maxWidth: 420 }}>
+              <input
+                className="input-field"
+                type="number"
+                min={0}
+                value={ownerPoolInput}
+                onChange={(e) => setOwnerPoolInput(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">Update Pool</button>
+            </form>
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Recent Quota Allocations</h3>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Target User ID</th><th>Previous</th><th>New</th><th>Delta</th><th>Reason</th><th>Time</th></tr>
+                </thead>
+                <tbody>
+                  {quotaLogs.map((q) => (
+                    <tr key={q.id}>
+                      <td className="mono" style={{ fontSize: 12 }}>{q.target_user_id.slice(0, 12)}…</td>
+                      <td>{q.previous_limit}</td>
+                      <td>{q.new_limit}</td>
+                      <td style={{ color: q.delta >= 0 ? 'var(--ok)' : 'var(--warn)' }}>{q.delta >= 0 ? `+${q.delta}` : q.delta}</td>
+                      <td>{q.reason || '—'}</td>
+                      <td style={{ fontSize: 12 }}>{new Date(q.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'licenses' && (
+        <LicenseManagementPanel
+          role="owner"
+          availableQuota={ownerAvailable}
+          licenses={licenses}
+          members={members}
+          onChanged={loadData}
+          allowSellerDirectReset
+        />
+      )}
+
+      {activeTab === 'releases' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Publish Desktop Release Metadata</h2>
+            <form onSubmit={handleSaveRelease} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Version</label>
+                <input className="input-field" required value={relVersion} onChange={(e) => setRelVersion(e.target.value)} placeholder="1.1.2" />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Channel</label>
+                <select className="input-field" value={relChannel} onChange={(e) => setRelChannel(e.target.value as 'stable' | 'beta' | 'canary')}>
+                  <option value="stable">stable</option>
+                  <option value="beta">beta</option>
+                  <option value="canary">canary</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Installer File Name</label>
+                <input className="input-field" required value={relFileName} onChange={(e) => setRelFileName(e.target.value)} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Min Supported Version</label>
+                <input className="input-field" value={relMinVer} onChange={(e) => setRelMinVer(e.target.value)} placeholder="1.1.0" />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Trusted Download URL (GitHub Release / R2 HTTPS)</label>
+                <input className="input-field" type="url" required value={relUrl} onChange={(e) => setRelUrl(e.target.value)} placeholder="https://github.com/Halim-glitch/1111112/releases/download/v1.1.2/HUMERA-PRO-Setup-1.1.2.exe" />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>SHA-256 (64 hex chars)</label>
+                <input className="input-field mono" required pattern="[a-fA-F0-9]{64}" value={relSha} onChange={(e) => setRelSha(e.target.value)} placeholder="64-character SHA-256" />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>File Size (bytes, optional)</label>
+                <input className="input-field" type="number" min={1} value={relFileSize} onChange={(e) => setRelFileSize(e.target.value)} />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Release Notes</label>
+                <textarea className="input-field" rows={3} value={relNotes} onChange={(e) => setRelNotes(e.target.value)} />
+              </div>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
+                <label style={{ display: 'inline-flex', gap: 7, fontSize: 13 }}>
+                  <input type="checkbox" checked={relPublished} onChange={(e) => setRelPublished(e.target.checked)} /> Published
+                </label>
+                <label style={{ display: 'inline-flex', gap: 7, fontSize: 13 }}>
+                  <input type="checkbox" checked={relLatest} onChange={(e) => setRelLatest(e.target.checked)} /> Mark as Latest
+                </label>
+                <label style={{ display: 'inline-flex', gap: 7, fontSize: 13 }}>
+                  <input type="checkbox" checked={relMandatory} onChange={(e) => setRelMandatory(e.target.checked)} /> Mandatory Update
+                </label>
+                <button type="submit" className="btn btn-primary" style={{ marginLeft: 'auto' }}>Save Release</button>
+              </div>
+            </form>
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>All Releases ({releases.length})</h3>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Version</th><th>Channel</th><th>Flags</th><th>SHA-256</th><th>URL</th></tr>
+                </thead>
+                <tbody>
+                  {releases.map((r) => (
+                    <tr key={r.id}>
+                      <td><strong>v{r.version}</strong></td>
+                      <td>{r.release_channel}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 5 }}>
+                          {r.is_published ? <span className="pill pill-ok">Published</span> : <span className="pill pill-draft">Unpublished</span>}
+                          {r.is_latest && <span className="pill pill-cyan">Latest</span>}
+                          {r.is_mandatory && <span className="pill pill-warn">Mandatory</span>}
+                        </div>
+                      </td>
+                      <td className="mono" style={{ fontSize: 11 }}>{r.sha256.slice(0, 16)}…</td>
+                      <td style={{ fontSize: 11.5 }}>{r.file_name}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'audit' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: 15 }}>System Audit Log</h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Action</th><th>Target</th><th>Details</th><th>Timestamp</th></tr>
+                </thead>
+                <tbody>
+                  {auditLogs.map((a) => (
+                    <tr key={a.id}>
+                      <td><span className="pill pill-purple">{a.action}</span></td>
+                      <td className="mono" style={{ fontSize: 12 }}>{a.target_type}:{a.target_id?.slice(0, 12)}</td>
+                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{JSON.stringify(a.details)}</td>
+                      <td style={{ fontSize: 12 }}>{new Date(a.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: 15 }}>Key Event Log</h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Event</th><th>Device</th><th>IP</th><th>Details</th><th>Timestamp</th></tr>
+                </thead>
+                <tbody>
+                  {keyLogs.map((k) => (
+                    <tr key={k.id}>
+                      <td><span className="pill pill-cyan">{k.event_type}</span></td>
+                      <td>{k.device_name || '—'}</td>
+                      <td className="mono" style={{ fontSize: 12 }}>{k.ip_address || '—'}</td>
+                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{JSON.stringify(k.details)}</td>
+                      <td style={{ fontSize: 12 }}>{new Date(k.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeTab === 'settings' && (
+        <section className="glass-card" style={{ padding: 18, maxWidth: 680 }}>
+          <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>System Settings ({settings.length})</h2>
+          <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                License Key Display Format (min 32 X placeholders for 128-bit entropy)
+              </label>
+              <input className="input-field mono" required value={licenseFormat} onChange={(e) => setLicenseFormat(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                Desktop Offline Grace Period (hours; 0 = strict online verification)
+              </label>
+              <input className="input-field" type="number" min={0} max={720} value={offlineGraceHours} onChange={(e) => setOfflineGraceHours(Number(e.target.value) || 0)} />
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+              <input type="checkbox" checked={allowSellerReset} onChange={(e) => setAllowSellerReset(e.target.checked)} />
+              Allow Sellers to reset device bindings directly without upline approval
+            </label>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                Desktop News Feed JSON (<code>{'{"date": "...", "items": [...]}'}</code>)
+              </label>
+              <textarea className="input-field mono" rows={5} value={desktopNewsJson} onChange={(e) => setDesktopNewsJson(e.target.value)} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn-primary">Save Settings</button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {showCreateAdmin && (
+        <CreateChildModal
+          parentRole="owner"
+          availableQuota={ownerAvailable}
+          onClose={() => setShowCreateAdmin(false)}
+          onCreated={() => void loadData()}
+        />
+      )}
+
+      {quotaTarget && (
+        <QuotaModal
+          target={quotaTarget}
+          parentAvailable={ownerAvailable}
+          onClose={() => setQuotaTarget(null)}
+          onUpdated={() => void loadData()}
+        />
+      )}
+    </DashboardShell>
+  );
+}

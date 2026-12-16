@@ -1,0 +1,196 @@
+export type AppRole = 'owner' | 'admin' | 'master' | 'super_seller' | 'seller';
+export type LicenseStatus = 'draft' | 'published' | 'active' | 'expired' | 'revoked' | 'blocked';
+
+export interface Profile {
+  id: string;
+  email: string;
+  full_name: string;
+  role: AppRole;
+  parent_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuotaAccount {
+  user_id: string;
+  quota_limit: number;
+  consumed: number;
+  updated_at: string;
+}
+
+export interface LicenseKey {
+  id: string;
+  key_prefix: string;
+  created_by: string;
+  assigned_to: string;
+  status: LicenseStatus;
+  duration_days: number;
+  starts_on_activation: boolean;
+  published_at: string | null;
+  activated_at: string | null;
+  expires_at: string | null;
+  hwid_hash: string | null;
+  device_name: string | null;
+  max_devices: number;
+  activation_count: number;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KeyLog {
+  id: number;
+  license_id: string | null;
+  actor_id: string | null;
+  event_type: string;
+  details: Record<string, unknown>;
+  ip_address: string | null;
+  device_name: string | null;
+  created_at: string;
+}
+
+export interface ImageCapture {
+  id: string;
+  license_id: string;
+  uploaded_by: string | null;
+  storage_path: string;
+  file_name: string;
+  content_type: string;
+  file_size: number;
+  capture_type: 'verification_screenshot' | 'activation_evidence' | 'failure_evidence' | 'device_record' | 'note_attachment';
+  notes: string | null;
+  created_at: string;
+}
+
+export interface AppRelease {
+  id: string;
+  version: string;
+  release_channel: 'stable' | 'beta' | 'canary';
+  download_url: string;
+  file_name: string;
+  file_size: number | null;
+  sha256: string;
+  release_notes: string;
+  is_latest: boolean;
+  is_mandatory: boolean;
+  is_published: boolean;
+  min_supported_version: string | null;
+  published_at: string | null;
+  created_at?: string;
+}
+
+export interface MemberBreakdown {
+  id: string;
+  email: string;
+  full_name: string;
+  role: AppRole;
+  parent_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  quota_limit: number;
+  consumed: number;
+  available_quota: number;
+  keys_generated: number;
+  keys_assigned: number;
+  active_keys: number;
+}
+
+export interface BranchAnalytics {
+  root_id: string;
+  users: {
+    total: number;
+    active: number;
+    admin: number;
+    master: number;
+    super_seller: number;
+    seller: number;
+  };
+  quota: {
+    quota_limit: number;
+    consumed: number;
+    child_allocated: number;
+    available: number;
+  } | null;
+  licenses: {
+    total: number;
+    draft: number;
+    published: number;
+    active: number;
+    expired: number;
+    revoked: number;
+    blocked: number;
+    total_activations: number;
+  };
+  verification_failures: number;
+  member_breakdown: MemberBreakdown[];
+}
+
+export interface OwnerAnalytics {
+  users: {
+    total: number;
+    active: number;
+    owner: number;
+    admin: number;
+    master: number;
+    super_seller: number;
+    seller: number;
+  };
+  licenses: {
+    total: number;
+    draft: number;
+    published: number;
+    active: number;
+    expired: number;
+    revoked: number;
+    blocked: number;
+    total_activations: number;
+  };
+  verification_failures: number;
+  verification_successes: number;
+  breakdown_by_role: Array<{
+    role: AppRole;
+    keys_generated: number;
+    active_keys: number;
+    published_keys: number;
+    draft_keys: number;
+  }>;
+  breakdown_by_user: MemberBreakdown[];
+  recent_activity: Array<{
+    id: number;
+    license_id: string | null;
+    key_prefix: string | null;
+    actor_id: string | null;
+    actor_email: string | null;
+    event_type: string;
+    device_name: string | null;
+    details: Record<string, unknown>;
+    created_at: string;
+  }>;
+}
+
+export const ROLE_ROUTE_MAP: Record<AppRole, string> = {
+  owner: '/owner',
+  admin: '/admin',
+  master: '/master',
+  super_seller: '/super-seller',
+  seller: '/seller',
+};
+
+export const ROLE_LABEL_MAP: Record<AppRole, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  master: 'Master',
+  super_seller: 'Super Seller',
+  seller: 'Seller',
+};
+
+export const CHILD_ROLE_MAP: Record<AppRole, AppRole | null> = {
+  owner: 'admin',
+  admin: 'master',
+  master: 'super_seller',
+  super_seller: 'seller',
+  seller: null,
+};
