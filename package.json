@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win nsis --x64",
+    "build:updater": "node scripts/build-updater.js",
     "test:desktop": "node tests/desktop-regression.test.js",
     "test:backend": "node tests/backend-integration.test.js"
   },
