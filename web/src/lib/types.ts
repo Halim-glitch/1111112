@@ -97,6 +97,30 @@ export interface AppRelease {
   created_at?: string;
 }
 
+export interface BillingSummary {
+  rate_per_key: number | null;
+  initial_balance: number;
+  total_paid: number;
+  billable_keys_used: number;
+  demo_keys_used: number;
+  gross_usage_amount: number;
+  due_amount: number;
+  due_keys: number;
+  wallet_credit_remaining: number;
+}
+
+export interface PaymentSettlement {
+  id: number;
+  user_id: string;
+  recorded_by: string | null;
+  amount_paid: number;
+  rate_applied: number;
+  keys_credited: number;
+  previous_due_amount: number;
+  notes: string;
+  created_at: string;
+}
+
 export interface MemberBreakdown {
   id: string;
   email: string;
@@ -112,13 +136,17 @@ export interface MemberBreakdown {
   consumed: number;
   allocated_out?: number;
   available_quota: number;
+  initial_balance?: number;
+  total_paid?: number;
   keys_generated: number;
   keys_assigned: number;
   active_keys: number;
+  billing?: BillingSummary;
 }
 
 export interface BranchAnalytics {
   root_id: string;
+  billing?: BillingSummary;
   users: {
     total: number;
     active: number;

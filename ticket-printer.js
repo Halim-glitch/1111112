@@ -1,6 +1,6 @@
 /**
  * OCEAN ticket PDF — STAR-style ERS from bookingResponseDTO / bookingData JSON.
- * Direct API + APP only. Uses Electron printToPDF → Desktop/ocean print/
+ * Direct API + APP only. Uses Electron printToPDF → Desktop/HUMERA PRO/
  */
 const { BrowserWindow, app } = require('electron');
 const path = require('path');
@@ -122,7 +122,7 @@ function getDesktopPrintFolder() {
   } catch {
     desktop = path.join(process.env.USERPROFILE || process.env.HOME || '.', 'Desktop');
   }
-  const folder = path.join(desktop, 'ocean print');
+  const folder = path.join(desktop, 'HUMERA PRO');
   fs.mkdirSync(folder, { recursive: true });
   return folder;
 }
@@ -556,11 +556,11 @@ async function printTicket(fullApiResponse) {
     const pdfPath = path.join(folder, `${baseName}.pdf`);
 
     await htmlToPdf(html, pdfPath);
-    console.log('[Ocean Print] PDF saved', pdfPath);
+    console.log('[HUMERA Print] PDF saved', pdfPath);
     return { ok: true, path: pdfPath };
   } catch (e) {
     const msg = e?.message || String(e);
-    console.warn('[Ocean Print] failed', msg);
+    console.warn('[HUMERA Print] failed', msg);
     return { ok: false, error: msg };
   }
 }

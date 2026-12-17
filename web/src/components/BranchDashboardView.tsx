@@ -9,6 +9,7 @@ import {
   Sliders,
   UserPlus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { fetchAccessibleLicenses, fetchBranchAnalytics, fetchKeyLogs, toggleUserActive } from '../lib/api';
@@ -28,6 +29,7 @@ import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { BlockUserModal } from '../components/BlockUserModal';
+import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 
@@ -56,6 +58,7 @@ export function BranchDashboardView({
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
+  const [billingTarget, setBillingTarget] = useState<MemberBreakdown | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -162,6 +165,25 @@ export function BranchDashboardView({
                 HWID mismatches, expired, revoked
               </div>
             </div>
+            {analytics.billing && (
+              <div className="stat-tile">
+                <div className="stat-label">
+                  {analytics.billing.due_amount > 0 ? 'Branch Dues (₹)' : 'Wallet Credit (₹)'}
+                </div>
+                <div
+                  className="stat-value"
+                  style={{ color: analytics.billing.due_amount > 0 ? '#fca5a5' : '#6ee7b7' }}
+                >
+                  {analytics.billing.due_amount > 0
+                    ? `₹${analytics.billing.due_amount.toLocaleString('en-IN')}`
+                    : `₹${analytics.billing.wallet_credit_remaining.toLocaleString('en-IN')}`}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  Rate {analytics.billing.rate_per_key ? `₹${analytics.billing.rate_per_key}/key` : 'Unset'} • Paid ₹
+                  {(analytics.billing.initial_balance + analytics.billing.total_paid).toLocaleString('en-IN')}
+                </div>
+              </div>
+            )}
           </div>
 
           <section className="glass-card" style={{ padding: 18 }}>
@@ -185,7 +207,7 @@ export function BranchDashboardView({
                   <tr>
                     <th>Account</th>
                     <th>Quota (Avail / Limit)</th>
-                    <th>Consumed</th>
+                    <th>Rate &amp; Dues (₹)</th>
                     <th>Keys Generated</th>
                     <th>Active Keys</th>
                     <th>Status</th>
@@ -208,7 +230,22 @@ export function BranchDashboardView({
                         <td>
                           <strong style={{ color: 'var(--cyan)' }}>{m.available_quota}</strong> / {m.quota_limit}
                         </td>
-                        <td>{m.consumed}</td>
+                        <td>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>
+                            {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Rate unset'}
+                          </div>
+                          {m.billing && m.billing.due_amount > 0 ? (
+                            <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700 }}>
+                              Due ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: 11.5, color: '#6ee7b7' }}>
+                              {m.billing?.wallet_credit_remaining
+                                ? `Credit ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}`
+                                : 'No dues'}
+                            </div>
+                          )}
+                        </td>
                         <td>{m.keys_generated}</td>
                         <td>{m.active_keys}</td>
                         <td>
@@ -262,6 +299,7 @@ export function BranchDashboardView({
                   <th>Quota Limit</th>
                   <th>Used</th>
                   <th>Available</th>
+                  <th>Rate &amp; Dues (₹)</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -282,6 +320,25 @@ export function BranchDashboardView({
                         <td>{m.consumed}{typeof m.allocated_out === 'number' && m.allocated_out > 0 ? ` (Sent ${m.allocated_out})` : ''}</td>
                         <td style={{ color: 'var(--cyan)', fontWeight: 700 }}>{m.available_quota}</td>
                         <td>
+                          <div style={{ fontSize: 12, fontWeight: 600 }}>
+                            {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Unset'}
+                          </div>
+                          {m.billing && m.billing.due_amount > 0 ? (
+                            <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700 }}>
+                              Due ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: 11.5, color: '#6ee7b7' }}>
+                              {m.billing?.wallet_credit_remaining
+                                ? `Credit ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}`
+                                : 'Settled'}
+                            </div>
+                          )}
+                          <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                            Paid ₹{((m.billing?.initial_balance ?? 0) + (m.billing?.total_paid ?? 0)).toLocaleString('en-IN')}
+                          </div>
+                        </td>
+                        <td>
                           <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>
                             {m.is_active ? 'Active' : 'Blocked'}
                           </span>
@@ -293,6 +350,9 @@ export function BranchDashboardView({
                         </td>
                         <td>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
+                              <Wallet size={12} /> Rate / Mark Paid
+                            </button>
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
                               <Sliders size={12} /> Send Keys
                             </button>
@@ -498,6 +558,15 @@ export function BranchDashboardView({
           }}
         />
       )}
+
+      <BillingSettlementModal
+        member={billingTarget}
+        onClose={() => setBillingTarget(null)}
+        onSuccess={(msg) => {
+          setNotice(msg);
+          void loadData();
+        }}
+      />
     </DashboardShell>
   );
 }

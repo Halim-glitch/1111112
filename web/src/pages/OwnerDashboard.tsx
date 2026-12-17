@@ -15,6 +15,7 @@ import {
   Unlock,
   UserPlus,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -49,6 +50,7 @@ import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 import { OwnerBroadcastsPanel } from '../components/OwnerBroadcastsPanel';
 import { BlockUserModal } from '../components/BlockUserModal';
+import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { ReasonModal } from '../components/ReasonModal';
 
 export function OwnerDashboard() {
@@ -70,6 +72,7 @@ export function OwnerDashboard() {
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
+  const [billingTarget, setBillingTarget] = useState<MemberBreakdown | null>(null);
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
   const [bulkUserBlockModal, setBulkUserBlockModal] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -553,6 +556,7 @@ export function OwnerDashboard() {
                     <th>Role</th>
                     <th>Balance (Avail / Sent / Used)</th>
                     <th>Keys Gen</th>
+                    <th>Rate &amp; Dues (₹)</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -581,6 +585,23 @@ export function OwnerDashboard() {
                       </td>
                       <td>{m.keys_generated}</td>
                       <td>
+                        <div style={{ fontSize: 12, fontWeight: 600 }}>
+                          {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Rate unset'}
+                        </div>
+                        {m.billing && m.billing.due_amount > 0 ? (
+                          <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700, marginTop: 2 }}>
+                            Due: ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: 11.5, color: '#6ee7b7', marginTop: 2 }}>
+                            {m.billing?.wallet_credit_remaining ? `Credit: ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}` : 'No dues'}
+                          </div>
+                        )}
+                        <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          Paid ₹{((m.billing?.initial_balance ?? 0) + (m.billing?.total_paid ?? 0)).toLocaleString('en-IN')} • {m.billing?.billable_keys_used ?? 0}k used
+                        </div>
+                      </td>
+                      <td>
                         <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Blocked'}</span>
                         {!m.is_active && m.blocked_reason && (
                           <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 210 }}>{m.blocked_reason}</div>
@@ -588,6 +609,9 @@ export function OwnerDashboard() {
                       </td>
                       <td>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
+                            <Wallet size={12} /> Rate / Mark Paid
+                          </button>
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
                             <Sliders size={12} /> Send Keys
                           </button>
@@ -905,6 +929,15 @@ export function OwnerDashboard() {
           }}
         />
       )}
+
+      <BillingSettlementModal
+        member={billingTarget}
+        onClose={() => setBillingTarget(null)}
+        onSuccess={(msg) => {
+          setNotice(msg);
+          void loadData();
+        }}
+      />
     </DashboardShell>
   );
 }

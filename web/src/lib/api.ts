@@ -1,11 +1,13 @@
 import { supabase } from './supabase';
 import type {
   AppRelease,
+  BillingSummary,
   BranchAnalytics,
   ImageCapture,
   KeyLog,
   LicenseKey,
   OwnerAnalytics,
+  PaymentSettlement,
   PortalNotification,
   PortalRulesConfig,
   Profile,
@@ -76,6 +78,8 @@ export async function provisionDownlineUser(input: {
   password: string;
   fullName: string;
   initialQuota: number;
+  initialBalance?: number;
+  ratePerKey?: number | null;
 }) {
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token;
@@ -657,7 +661,7 @@ export async function fetchBookingSuccessCaptures(): Promise<ImageCapture[]> {
     .select('*')
     .eq('capture_type', 'booking_success')
     .order('created_at', { ascending: false })
-    .limit(60);
+    .limit(200);
   if (error) throw error;
   return (data ?? []) as ImageCapture[];
 }
@@ -686,4 +690,139 @@ export async function getSignedCaptureUrlsBatch(captureIds: string[]): Promise<R
     throw new Error(body.error || 'Could not load signed gallery URLs');
   }
   return (body.urls ?? {}) as Record<string, string>;
+}
+
+export async function deleteBookingCaptures(captureIds: string[]): Promise<{ deletedCount: number }> {
+  if (!captureIds.length) return { deletedCount: 0 };
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error('Not authenticated');
+
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+    },
+    body: JSON.stringify({
+      action: 'delete_captures',
+      captureIds,
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Failed to delete selected booking images');
+  }
+  return { deletedCount: Number(body.deletedCount ?? 0) };
+}
+
+export async function cleanupBookingCaptures(input: {
+  olderThanHours?: number;
+  deleteAll?: boolean;
+}): Promise<{ deletedCount: number }> {
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error('Not authenticated');
+
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+    },
+    body: JSON.stringify({
+      action: 'cleanup_captures',
+      olderThanHours: input.olderThanHours,
+      deleteAll: Boolean(input.deleteAll),
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Failed to clean booking images');
+  }
+  return { deletedCount: Number(body.deletedCount ?? 0) };
+}
+
+export async function setBranchUserRate(input: {
+  userId: string;
+  ratePerKey: number | null;
+  currency?: string;
+  notes?: string;
+}): Promise<{ ok: boolean; rate_per_key: number | null; currency: string }> {
+  const { data, error } = await supabase.rpc('set_branch_user_rate', {
+    p_user_id: input.userId,
+    p_rate_per_key: input.ratePerKey,
+    p_currency: input.currency || 'INR',
+    p_notes: input.notes || '',
+  });
+  if (error) throw error;
+  return data as { ok: boolean; rate_per_key: number | null; currency: string };
+}
+
+export async function fetchUserBillingSummary(userId: string): Promise<BillingSummary> {
+  const { data, error } = await supabase.rpc('get_user_billing_summary', {
+    p_user_id: userId,
+  });
+  if (error) throw error;
+  return data as BillingSummary;
+}
+
+export async function recordUserPayment(input: {
+  userId: string;
+  amountPaid: number;
+  creditKeys?: number | null;
+  notes?: string;
+}): Promise<{
+  ok: boolean;
+  amount_paid: number;
+  rate_applied: number;
+  keys_credited: number;
+  new_due_amount: number;
+  new_wallet_credit: number;
+  new_available_quota: number;
+}> {
+  const { data, error } = await supabase.rpc('record_user_payment', {
+    p_user_id: input.userId,
+    p_amount_paid: input.amountPaid,
+    p_credit_keys: input.creditKeys ?? null,
+    p_notes: input.notes || '',
+  });
+  if (error) throw error;
+  return data as {
+    ok: boolean;
+    amount_paid: number;
+    rate_applied: number;
+    keys_credited: number;
+    new_due_amount: number;
+    new_wallet_credit: number;
+    new_available_quota: number;
+  };
+}
+
+export async function fetchPaymentSettlements(userId?: string): Promise<PaymentSettlement[]> {
+  let query = supabase
+    .from('payment_settlements')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (userId) query = query.eq('user_id', userId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as PaymentSettlement[];
+}
+
+export async function cleanupLicenseKeys(
+  mode: 'expired_demo' | 'expired_all' | 'old_blocked',
+  olderThanDays = 0,
+): Promise<{ ok: boolean; deleted_count: number; mode: string; older_than_days: number }> {
+  const { data, error } = await supabase.rpc('cleanup_license_keys', {
+    p_mode: mode,
+    p_older_than_days: olderThanDays,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; deleted_count: number; mode: string; older_than_days: number };
 }

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, Image as ImageIcon, RefreshCw, Search, X } from 'lucide-react';
-import { fetchBookingSuccessCaptures, getSignedCaptureUrlsBatch } from '../lib/api';
+import { CheckSquare, Eye, Image as ImageIcon, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import {
+  cleanupBookingCaptures,
+  deleteBookingCaptures,
+  fetchBookingSuccessCaptures,
+  getSignedCaptureUrlsBatch,
+} from '../lib/api';
 import { formatUsername, type ImageCapture, type LicenseKey, type MemberBreakdown } from '../lib/types';
 
 interface ParsedSummary {
@@ -13,6 +18,41 @@ interface ParsedSummary {
   userId?: string;
   deviceName?: string;
   capturedAt?: string;
+  keyName?: string;
+  keyPrefix?: string;
+  sellerUsername?: string;
+  sellerLabel?: string;
+  super_sellerUsername?: string;
+  super_sellerLabel?: string;
+  masterUsername?: string;
+  masterLabel?: string;
+  adminUsername?: string;
+  adminLabel?: string;
+}
+
+function resolveHierarchyLabels(
+  cap: ImageCapture,
+  sum: ParsedSummary,
+  lic: LicenseKey | undefined,
+  memberMap: Map<string, MemberBreakdown>,
+) {
+  let sellerLabel = sum.sellerLabel || '';
+  let adminLabel = sum.adminLabel || '';
+  let masterLabel = sum.masterLabel || '';
+
+  const startId = cap.uploaded_by || lic?.assigned_to || lic?.created_by;
+  let cursor = startId ? memberMap.get(startId) : undefined;
+  for (let depth = 0; depth < 6 && cursor; depth++) {
+    const uname = formatUsername(cursor.email);
+    const label = cursor.full_name ? `${cursor.full_name} (@${uname})` : `@${uname}`;
+    if (cursor.role === 'seller' && !sellerLabel) sellerLabel = label;
+    if (cursor.role === 'master' && !masterLabel) masterLabel = label;
+    if (cursor.role === 'admin' && !adminLabel) adminLabel = label;
+    if (!sellerLabel && depth === 0) sellerLabel = label;
+    cursor = cursor.parent_id ? memberMap.get(cursor.parent_id) : undefined;
+  }
+
+  return { sellerLabel, adminLabel, masterLabel };
 }
 
 function parseNotes(notes: string | null): ParsedSummary {
@@ -35,8 +75,11 @@ export function BookingSuccessGallery({
   const [captures, setCaptures] = useState<ImageCapture[]>([]);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [cleaning, setCleaning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [previewItem, setPreviewItem] = useState<{ cap: ImageCapture; summary: ParsedSummary; url: string } | null>(null);
 
   const licenseMap = useMemo(() => {
@@ -81,18 +124,82 @@ export function BookingSuccessGallery({
       const sum = parseNotes(cap.notes);
       const lic = licenseMap.get(cap.license_id);
       const uploader = cap.uploaded_by ? memberMap.get(cap.uploaded_by) : undefined;
+      const chain = resolveHierarchyLabels(cap, sum, lic, memberMap);
       return (
         (sum.pnr ?? '').toLowerCase().includes(q) ||
         (sum.ticketName ?? '').toLowerCase().includes(q) ||
         (sum.trainNo ?? '').toLowerCase().includes(q) ||
         (sum.from ?? '').toLowerCase().includes(q) ||
         (sum.to ?? '').toLowerCase().includes(q) ||
-        (lic?.key_name ?? '').toLowerCase().includes(q) ||
-        (lic?.key_prefix ?? '').toLowerCase().includes(q) ||
+        (sum.keyName ?? lic?.key_name ?? '').toLowerCase().includes(q) ||
+        (sum.keyPrefix ?? lic?.key_prefix ?? '').toLowerCase().includes(q) ||
+        chain.sellerLabel.toLowerCase().includes(q) ||
+        chain.adminLabel.toLowerCase().includes(q) ||
+        chain.masterLabel.toLowerCase().includes(q) ||
         formatUsername(uploader?.email).toLowerCase().includes(q)
       );
     });
   }, [captures, search, licenseMap, memberMap]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    const filteredIds = filtered.map((c) => c.id);
+    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedIds.has(id));
+    setSelectedIds(allSelected ? new Set() : new Set(filteredIds));
+  };
+
+  const handleDeleteSelected = async (idsToDelete?: string[]) => {
+    const targets = idsToDelete ?? Array.from(selectedIds);
+    if (!targets.length) return;
+    if (!window.confirm(`Permanently delete ${targets.length} selected booking image(s)? Storage files and database rows will be removed.`)) {
+      return;
+    }
+    setCleaning(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await deleteBookingCaptures(targets);
+      setNotice(`Deleted ${res.deletedCount} booking success image(s).`);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of targets) next.delete(id);
+        return next;
+      });
+      await loadGallery();
+    } catch (err) {
+      setError((err as Error).message || 'Failed to delete selected images.');
+    } finally {
+      setCleaning(false);
+    }
+  };
+
+  const handleBatchCleanup = async (opts: { olderThanHours?: number; deleteAll?: boolean }) => {
+    const msg = opts.deleteAll
+      ? 'Permanently delete ALL visible booking success images in your scope?'
+      : `Permanently delete booking success images older than ${opts.olderThanHours} hours?`;
+    if (!window.confirm(msg)) return;
+    setCleaning(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await cleanupBookingCaptures(opts);
+      setNotice(`Cleaned ${res.deletedCount} booking success image(s) from database & storage.`);
+      setSelectedIds(new Set());
+      await loadGallery();
+    } catch (err) {
+      setError((err as Error).message || 'Failed to clean booking images.');
+    } finally {
+      setCleaning(false);
+    }
+  };
 
   return (
     <section className="glass-card" style={{ padding: 18 }}>
@@ -134,9 +241,81 @@ export function BookingSuccessGallery({
         </div>
       </div>
 
+      {captures.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '9px 12px',
+            marginBottom: 14,
+            borderRadius: 10,
+            background: 'rgba(15, 23, 42, 0.5)',
+            border: '1px solid rgba(148, 163, 184, 0.16)',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={toggleSelectAllFiltered}
+              disabled={filtered.length === 0 || cleaning}
+            >
+              <CheckSquare size={13} />{' '}
+              {filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id))
+                ? 'Unselect All'
+                : `Select All (${filtered.length})`}
+            </button>
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => void handleDeleteSelected()}
+                disabled={cleaning}
+              >
+                <Trash2 size={13} /> Delete Selected ({selectedIds.size})
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handleBatchCleanup({ olderThanHours: 24 })}
+              disabled={cleaning}
+            >
+              Clean &gt; 24h
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handleBatchCleanup({ olderThanHours: 48 })}
+              disabled={cleaning}
+            >
+              Clean &gt; 48h
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => void handleBatchCleanup({ deleteAll: true })}
+              disabled={cleaning}
+            >
+              <Trash2 size={13} /> Delete All ({captures.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="pill pill-danger" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
+          {notice}
         </div>
       )}
 
@@ -167,13 +346,15 @@ export function BookingSuccessGallery({
             const sum = parseNotes(cap.notes);
             const lic = licenseMap.get(cap.license_id);
             const uploader = cap.uploaded_by ? memberMap.get(cap.uploaded_by) : undefined;
+            const chain = resolveHierarchyLabels(cap, sum, lic, memberMap);
             const imgUrl = signedUrls[cap.id];
+            const isSelected = selectedIds.has(cap.id);
             return (
               <div
                 key={cap.id}
                 style={{
                   borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-glass)',
+                  border: isSelected ? '1px solid var(--cyan)' : '1px solid var(--border-glass)',
                   background: 'rgba(15, 23, 42, 0.72)',
                   overflow: 'hidden',
                   display: 'flex',
@@ -182,6 +363,7 @@ export function BookingSuccessGallery({
               >
                 <div
                   style={{
+                    position: 'relative',
                     height: 160,
                     background: 'rgba(2, 6, 23, 0.85)',
                     display: 'grid',
@@ -189,6 +371,28 @@ export function BookingSuccessGallery({
                     overflow: 'hidden',
                   }}
                 >
+                  <label
+                    style={{
+                      position: 'absolute',
+                      top: 8,
+                      left: 8,
+                      zIndex: 2,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      padding: 4,
+                      borderRadius: 6,
+                      background: 'rgba(2, 6, 23, 0.78)',
+                      border: '1px solid var(--border-glass)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Select capture ${sum.pnr || cap.id}`}
+                      checked={isSelected}
+                      onChange={() => toggleSelect(cap.id)}
+                    />
+                  </label>
                   {imgUrl ? (
                     <img
                       src={imgUrl}
@@ -215,24 +419,43 @@ export function BookingSuccessGallery({
                     </div>
                   )}
                   <div style={{ color: 'var(--text-secondary)' }}>
-                    Key: <strong>{lic?.key_name || lic?.key_prefix || cap.license_id.slice(0, 8)}</strong>
+                    Key: <strong>{sum.keyName || lic?.key_name || sum.keyPrefix || lic?.key_prefix || cap.license_id.slice(0, 8)}</strong>
                   </div>
                   <div style={{ color: 'var(--text-secondary)' }}>
-                    User: <strong>@{formatUsername(uploader?.email) || 'seller'}</strong> • {sum.deviceName || 'Desktop'}
+                    Seller: <strong style={{ color: '#e2e8f0' }}>{chain.sellerLabel || `@${formatUsername(uploader?.email) || 'seller'}`}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  {chain.adminLabel && (
+                    <div style={{ color: 'var(--text-secondary)' }}>
+                      Admin: <strong style={{ color: 'var(--cyan)' }}>{chain.adminLabel}</strong>
+                    </div>
+                  )}
+                  <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                    Device: {sum.deviceName || 'Desktop'}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, gap: 6 }}>
                     <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
                       {new Date(cap.created_at).toLocaleString()}
                     </span>
-                    {imgUrl && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {imgUrl && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setPreviewItem({ cap, summary: sum, url: imgUrl })}
+                        >
+                          <Eye size={12} /> View
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setPreviewItem({ cap, summary: sum, url: imgUrl })}
+                        className="btn btn-danger btn-sm"
+                        disabled={cleaning}
+                        title="Delete image"
+                        onClick={() => void handleDeleteSelected([cap.id])}
                       >
-                        <Eye size={12} /> View
+                        <Trash2 size={12} />
                       </button>
-                    )}
+                    </div>
                   </div>
                 </div>
               </div>

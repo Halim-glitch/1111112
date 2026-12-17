@@ -97,6 +97,24 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(req, { ok: false, error: uploadErr.message || 'Storage upload failed' }, 500);
   }
 
+  // Resolve Seller -> Super Seller -> Master -> Admin chain for clear portal attribution
+  const ownerId = lic.assigned_to || lic.created_by;
+  const chain: Record<string, string> = {};
+  let cursor: string | null = typeof ownerId === 'string' ? ownerId : null;
+  for (let depth = 0; depth < 6 && cursor; depth++) {
+    const { data: prof } = await admin
+      .from('profiles')
+      .select('id, email, full_name, role, parent_id')
+      .eq('id', cursor)
+      .maybeSingle();
+    if (!prof) break;
+    const uname = String(prof.email ?? '').replace(/@humerapro\.local$/i, '');
+    const label = prof.full_name ? `${prof.full_name} (@${uname})` : `@${uname}`;
+    chain[`${prof.role}Username`] = uname;
+    chain[`${prof.role}Label`] = label;
+    cursor = prof.parent_id ?? null;
+  }
+
   const summary = {
     pnr,
     ticketName: String(body.ticketName ?? '').slice(0, 80),
@@ -106,6 +124,9 @@ Deno.serve(async (req: Request) => {
     fare: String(body.fare ?? '').slice(0, 24),
     userId: String(body.irctcUser ?? '').slice(0, 60),
     deviceName: String(body.deviceName ?? '').slice(0, 100),
+    keyName: lic.key_name || '',
+    keyPrefix: lic.key_prefix || '',
+    ...chain,
     capturedAt: new Date().toISOString(),
   };
 

@@ -73,6 +73,17 @@ Deno.serve(async (req: Request) => {
   const initialQuota = Number.isFinite(Number(body.initialQuota))
     ? Math.floor(Number(body.initialQuota))
     : 0;
+  const initialBalance = Number.isFinite(Number(body.initialBalance)) && Number(body.initialBalance) >= 0
+    ? Number(body.initialBalance)
+    : 0;
+  const ratePerKey =
+    body.ratePerKey !== undefined &&
+    body.ratePerKey !== null &&
+    body.ratePerKey !== '' &&
+    Number.isFinite(Number(body.ratePerKey)) &&
+    Number(body.ratePerKey) >= 0
+      ? Number(body.ratePerKey)
+      : null;
 
   if (!email || !password || password.length < 6) {
     return jsonResponse(
@@ -85,18 +96,25 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(req, { ok: false, error: 'Initial quota cannot be negative.' }, 400);
   }
 
+  const effectiveQuota =
+    initialQuota > 0
+      ? initialQuota
+      : initialBalance > 0 && ratePerKey !== null && ratePerKey > 0
+        ? Math.floor(initialBalance / ratePerKey)
+        : 0;
+
   // Pre-check available quota using caller-scoped RPC before creating Auth user
-  if (initialQuota > 0) {
+  if (effectiveQuota > 0) {
     const { data: avail, error: availErr } = await userClient.rpc('get_available_quota', {
       p_user_id: callerId,
     });
     if (availErr) {
       return jsonResponse(req, { ok: false, error: availErr.message }, 400);
     }
-    if (Number(avail ?? 0) < initialQuota) {
+    if (Number(avail ?? 0) < effectiveQuota) {
       return jsonResponse(
         req,
-        { ok: false, error: `INSUFFICIENT_QUOTA: Requested ${initialQuota} exceeds available quota ${avail ?? 0}` },
+        { ok: false, error: `INSUFFICIENT_QUOTA: Requested ${effectiveQuota} keys exceeds available balance ${avail ?? 0}` },
         400,
       );
     }
@@ -119,8 +137,10 @@ Deno.serve(async (req: Request) => {
     p_user_id: newUserId,
     p_email: email,
     p_full_name: fullName,
-    p_initial_quota: initialQuota,
+    p_initial_quota: effectiveQuota,
     p_actor_id: callerId,
+    p_initial_balance: initialBalance,
+    p_rate_per_key: ratePerKey,
   });
 
   if (rpcErr) {

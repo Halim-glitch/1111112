@@ -17,6 +17,7 @@ import {
 import {
   blockLicenseKey,
   checkCustomLicenseKeyAvailable,
+  cleanupLicenseKeys,
   deleteLicenseKey,
   fetchPortalRulesConfig,
   generateDemoKeysBatch,
@@ -116,6 +117,7 @@ export function LicenseManagementPanel({
   const [evidenceLic, setEvidenceLic] = useState<LicenseKey | null>(null);
   const [logsLic, setLogsLic] = useState<LicenseKey | null>(null);
   const [selectedKeyIds, setSelectedKeyIds] = useState<Set<string>>(new Set());
+  const [blockedAgeDays, setBlockedAgeDays] = useState<number>(0);
   const [blockModal, setBlockModal] = useState<{ mode: 'single'; lic: LicenseKey } | { mode: 'bulk'; ids: string[] } | null>(null);
 
   useEffect(() => {
@@ -199,6 +201,30 @@ export function LicenseManagementPanel({
       await onChanged();
     } catch (err) {
       setActionError((err as Error).message || 'Bulk key action failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const runCleanup = async (mode: 'expired_demo' | 'expired_all' | 'old_blocked', olderThanDays = 0) => {
+    const labelMap: Record<typeof mode, string> = {
+      expired_demo: 'all expired demo keys',
+      expired_all: 'all expired keys (standard & demo)',
+      old_blocked: olderThanDays > 0 ? `blocked keys older than ${olderThanDays} days` : 'all blocked keys',
+    };
+    if (!window.confirm(`Permanently delete ${labelMap[mode]} inside your scope to reduce database load?`)) {
+      return;
+    }
+    setBusyId('__cleanup__');
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await cleanupLicenseKeys(mode, olderThanDays);
+      setActionSuccess(`Database cleanup complete: deleted ${res.deleted_count} key(s) (${mode}).`);
+      setSelectedKeyIds(new Set());
+      await onChanged();
+    } catch (err) {
+      setActionError((err as Error).message || 'Key cleanup failed.');
     } finally {
       setBusyId(null);
     }
@@ -592,6 +618,63 @@ export function LicenseManagementPanel({
             </select>
           </div>
         </div>
+
+        {(role === 'owner' || role === 'admin') && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '9px 12px',
+              marginBottom: 14,
+              borderRadius: 10,
+              background: 'rgba(15, 23, 42, 0.5)',
+              border: '1px solid rgba(148, 163, 184, 0.16)',
+            }}
+          >
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              <strong>Key Cleanup (DB Load Control):</strong> Remove expired demo keys or old blocked keys cleanly.
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyId === '__cleanup__'}
+                onClick={() => void runCleanup('expired_demo', 0)}
+              >
+                <Trash2 size={12} /> Delete Expired Demo ({licenses.filter((l) => l.status === 'expired' && l.is_demo).length})
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyId === '__cleanup__'}
+                onClick={() => void runCleanup('expired_all', 0)}
+              >
+                <Trash2 size={12} /> Delete All Expired ({licenses.filter((l) => l.status === 'expired').length})
+              </button>
+              <select
+                className="input-field"
+                style={{ width: 'auto', paddingTop: 5, paddingBottom: 5, fontSize: 12 }}
+                value={blockedAgeDays}
+                onChange={(e) => setBlockedAgeDays(Number(e.target.value) || 0)}
+              >
+                <option value={0}>All Blocked</option>
+                <option value={7}>Blocked &gt; 7d</option>
+                <option value={30}>Blocked &gt; 30d</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={busyId === '__cleanup__'}
+                onClick={() => void runCleanup('old_blocked', blockedAgeDays)}
+              >
+                <Trash2 size={12} /> Clean Old Blocked ({licenses.filter((l) => l.status === 'blocked').length})
+              </button>
+            </div>
+          </div>
+        )}
 
         {role === 'owner' && selectedKeyIds.size > 0 && (
           <div

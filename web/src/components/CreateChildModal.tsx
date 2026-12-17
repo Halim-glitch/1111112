@@ -20,6 +20,8 @@ export function CreateChildModal({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [initialQuota, setInitialQuota] = useState(0);
+  const [initialBalance, setInitialBalance] = useState('');
+  const [ratePerKey, setRatePerKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,11 +32,18 @@ export function CreateChildModal({
     setError(null);
     setSubmitting(true);
     try {
+      const parsedBalance = initialBalance.trim() !== '' ? Math.max(0, Number(initialBalance) || 0) : 0;
+      const parsedRate =
+        ratePerKey.trim() !== '' && Number.isFinite(Number(ratePerKey)) && Number(ratePerKey) >= 0
+          ? Number(ratePerKey)
+          : null;
       await provisionDownlineUser({
         username: username.trim().toLowerCase(),
         password,
         fullName: fullName.trim() || username.trim(),
         initialQuota: Number(initialQuota) || 0,
+        initialBalance: parsedBalance,
+        ratePerKey: parsedRate,
       });
       onCreated();
       onClose();
@@ -127,9 +136,56 @@ export function CreateChildModal({
             </div>
           </div>
 
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                Initial Balance (₹)
+              </label>
+              <input
+                className="input-field"
+                type="number"
+                min={0}
+                step="0.01"
+                value={initialBalance}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setInitialBalance(val);
+                  const b = Number(val);
+                  const r = Number(ratePerKey);
+                  if (Number.isFinite(b) && b > 0 && Number.isFinite(r) && r > 0) {
+                    setInitialQuota(Math.min(availableQuota, Math.floor(b / r)));
+                  }
+                }}
+                placeholder="e.g. 10000"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                Per-Key Rate (₹)
+              </label>
+              <input
+                className="input-field"
+                type="number"
+                min={0}
+                step="0.01"
+                value={ratePerKey}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRatePerKey(val);
+                  const b = Number(initialBalance);
+                  const r = Number(val);
+                  if (Number.isFinite(b) && b > 0 && Number.isFinite(r) && r > 0) {
+                    setInitialQuota(Math.min(availableQuota, Math.floor(b / r)));
+                  }
+                }}
+                placeholder="e.g. 500"
+              />
+            </div>
+          </div>
+
           <div>
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-              Initial Keys to Transfer (Deducted from your available: {availableQuota})
+              Initial Keys to Transfer (Your available pool: {availableQuota})
             </label>
             <input
               className="input-field"
@@ -139,6 +195,12 @@ export function CreateChildModal({
               value={initialQuota}
               onChange={(e) => setInitialQuota(Math.max(0, Number(e.target.value) || 0))}
             />
+            {Number(initialBalance) > 0 && Number(ratePerKey) > 0 && (
+              <div style={{ fontSize: 11, color: 'var(--cyan)', marginTop: 4 }}>
+                Auto-calculated from ₹{Number(initialBalance).toLocaleString('en-IN')} ÷ ₹{Number(ratePerKey)}/key ={' '}
+                <strong>{Math.floor(Number(initialBalance) / Number(ratePerKey))}</strong> keys
+              </div>
+            )}
           </div>
 
           {error && <div className="pill pill-danger" style={{ padding: '8px 12px', borderRadius: 10 }}>{error}</div>}

@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === 'download_batch') {
     const captureIds = Array.isArray(body.captureIds)
-      ? body.captureIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 40)
+      ? body.captureIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 200)
       : [];
     if (captureIds.length === 0) {
       return jsonResponse(req, { ok: true, urls: {} }, 200);
@@ -78,6 +78,66 @@ Deno.serve(async (req: Request) => {
       }
     }
     return jsonResponse(req, { ok: true, urls }, 200);
+  }
+
+  if (action === 'delete_captures' || action === 'cleanup_captures') {
+    // Caller-scoped query guarantees users only delete captures inside their branch under PostgreSQL RLS
+    let query = userClient
+      .from('image_captures')
+      .select('id, storage_path, created_at')
+      .eq('capture_type', 'booking_success');
+
+    if (action === 'delete_captures') {
+      const captureIds = Array.isArray(body.captureIds)
+        ? body.captureIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 200)
+        : [];
+      if (captureIds.length === 0) {
+        return jsonResponse(req, { ok: true, deletedCount: 0 }, 200);
+      }
+      query = query.in('id', captureIds);
+    } else {
+      const deleteAll = body.deleteAll === true;
+      const olderThanHours = Number(body.olderThanHours ?? 0);
+      if (!deleteAll) {
+        if (!Number.isFinite(olderThanHours) || olderThanHours <= 0) {
+          return jsonResponse(req, { ok: false, error: 'Specify olderThanHours > 0 or deleteAll: true' }, 400);
+        }
+        const cutoffIso = new Date(Date.now() - olderThanHours * 3600 * 1000).toISOString();
+        query = query.lte('created_at', cutoffIso);
+      }
+      query = query.limit(500);
+    }
+
+    const { data: targets, error: listErr } = await query;
+    if (listErr) {
+      return jsonResponse(req, { ok: false, error: listErr.message }, 400);
+    }
+    if (!targets || targets.length === 0) {
+      return jsonResponse(req, { ok: true, deletedCount: 0 }, 200);
+    }
+
+    const paths = targets.map((t) => t.storage_path).filter(Boolean);
+    for (let i = 0; i < paths.length; i += 100) {
+      await admin.storage.from('humera-license-evidence').remove(paths.slice(i, i + 100));
+    }
+
+    const ids = targets.map((t) => t.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error: delErr } = await admin.from('image_captures').delete().in('id', ids.slice(i, i + 100));
+      if (delErr) {
+        return jsonResponse(req, { ok: false, error: delErr.message }, 500);
+      }
+    }
+
+    await admin.from('system_audit_logs').insert({
+      actor_id: authData.user.id,
+      action: 'BOOKING_CAPTURES_CLEANED',
+      target_type: 'image_capture',
+      target_id: action,
+      details: { deleted_count: ids.length, deleteAll: body.deleteAll === true, olderThanHours: body.olderThanHours ?? null },
+    });
+
+    return jsonResponse(req, { ok: true, deletedCount: ids.length }, 200);
   }
 
   const licenseId = typeof body.licenseId === 'string' ? body.licenseId.trim() : '';
