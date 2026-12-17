@@ -1,5 +1,5 @@
 /**
- * OCEAN / HUMERA PRO UPDATER — Supabase app_releases primary + R2 fallback (installed NSIS only).
+ * SPEED PRO UPDATER — Supabase app_releases primary + R2 fallback (installed NSIS only).
  * Portable builds are skipped.
  */
 const { app, BrowserWindow, ipcMain } = require('electron');
@@ -286,7 +286,7 @@ function createUpdaterWindow() {
     minimizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'HUMERA PRO',
+    title: 'SPEED PRO',
     backgroundColor: '#0b1220',
     ...(icon ? { icon } : {}),
     webPreferences: {
@@ -360,7 +360,7 @@ async function fetchLatestManifest() {
     const supa = await fetchSupabaseReleaseManifest();
     if (supa) return supa;
   } catch (err) {
-    console.warn('[OCEAN UPDATER] Supabase release metadata unavailable, falling back to R2:', err?.message || err);
+    console.warn('[SPEED UPDATER] Supabase release metadata unavailable, falling back to R2:', err?.message || err);
   }
   return fetchR2ReleaseManifest();
 }
@@ -368,6 +368,7 @@ async function fetchLatestManifest() {
 function resolveInstalledExePath() {
   const dir = path.dirname(process.execPath);
   const candidates = [
+    path.join(dir, 'SPEED PRO.exe'),
     path.join(dir, 'HUMERA PRO.exe'),
     path.join(dir, 'HUMERA TRAVELS.exe'),
     path.join(dir, 'OCEAN.exe'),
@@ -462,7 +463,7 @@ async function runUpdateFlow(manifest) {
 
     const tmpDir = path.join(app.getPath('temp'), 'ocean-updater');
     fs.mkdirSync(tmpDir, { recursive: true });
-    const dest = path.join(tmpDir, `HUMERA-PRO-Setup-${manifest.version}.exe`);
+    const dest = path.join(tmpDir, `SPEED-PRO-Setup-${manifest.version}.exe`);
 
     await downloadFile(manifest.url, dest, ({ percent, received, total }) => {
       sendToUpdater('updater:progress', {
@@ -529,11 +530,11 @@ async function runUpdateFlow(manifest) {
 async function checkAndOfferUpdate() {
   try {
     if (!isInstalledBuild()) {
-      console.log('[OCEAN UPDATER] skip —', isPortableBuild() ? 'portable' : 'not packaged');
+      console.log('[SPEED UPDATER] skip —', isPortableBuild() ? 'portable' : 'not packaged');
       return { update: false, skipped: true };
     }
     const info = await checkForUpdate();
-    console.log('[OCEAN UPDATER]', info);
+    console.log('[SPEED UPDATER]', info);
     if (!info.update) return info;
 
     const manifest = {
@@ -549,7 +550,7 @@ async function checkAndOfferUpdate() {
     }
     return { ...info, started: !!flow.ok };
   } catch (e) {
-    console.warn('[OCEAN UPDATER] check failed', e?.message || e);
+    console.warn('[SPEED UPDATER] check failed', e?.message || e);
     return { update: false, error: e?.message || String(e) };
   }
 }

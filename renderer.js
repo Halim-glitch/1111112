@@ -1902,7 +1902,7 @@ async function testProxy() {
 
 async function bootstrap() {
   if (!window.ocean) {
-    toast('HUMERA PRO bridge missing');
+    toast('SPEED PRO bridge missing');
     return;
   }
 
@@ -1920,17 +1920,17 @@ async function bootstrap() {
 
   // Toolbar shell: show immediately — heavy work only in modal window
   if (SHELL.view === 'toolbar') {
-    console.log('[Ocean] Toolbar ready');
+    console.log('[SPEED PRO] Toolbar ready');
     return;
   }
 
   try {
     if (window.OceanStations) {
       const n = await window.OceanStations.initStationAutocomplete();
-      console.log('[Ocean] Stations loaded:', n);
+      console.log('[SPEED PRO] Stations loaded:', n);
     }
   } catch (e) {
-    console.error('[Ocean] Station list failed', e);
+    console.error('[SPEED PRO] Station list failed', e);
     toast('Station list load failed');
   }
 
@@ -1969,7 +1969,7 @@ async function bootstrap() {
     activateModalLocal(startModal);
     if (startModal === 'book') ensureDefaultJourneyDate();
   }
-  console.log('[Ocean] Modal ready:', startModal);
+  console.log('[SPEED PRO] Modal ready:', startModal);
 }
 
 function findStationFullNameByCode(code) {

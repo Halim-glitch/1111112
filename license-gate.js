@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * license-gate.js — HUMERA TRAVELS
+ * license-gate.js — SPEED PRO
  *
  * Licensing compatibility module (CommonJS, Electron main process only).
  *
@@ -26,7 +26,7 @@ const STATE_FILE_NAME = 'license-state.json';
 const STATE_VERSION = 2; // 1 = legacy plaintext `key`; 2 = `keyEnc` (safeStorage, base64)
 const STATE_ENCRYPTION = 'safeStorage';
 const PROVIDER_TIMEOUT_MS = 20000;
-const LOG_PREFIX = '[HUMERA License]';
+const LOG_PREFIX = '[SPEED PRO License]';
 
 const CODE_NOT_CONFIGURED = 'NOT_CONFIGURED';
 const REASON_NOT_CONFIGURED = 'license_api_not_configured';

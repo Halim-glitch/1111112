@@ -33,8 +33,8 @@ function uiEngineLabel(uiEngine, { appLogin } = {}) {
 function formatSuccessStatus(uiEngine, opts = {}) {
   const mode = uiEngineLabel(uiEngine, opts);
   const pnr = String(opts.pnr || '').trim();
-  if (pnr) return `Success By HUMERA TRAVELS ${mode} · PNR ${pnr}`;
-  return `Success By HUMERA TRAVELS ${mode}`;
+  if (pnr) return `Success By SPEED PRO ${mode} · PNR ${pnr}`;
+  return `Success By SPEED PRO ${mode}`;
 }
 function isDirectOrAppRun(meta) {
   if (!meta) return false;

@@ -218,7 +218,7 @@ function isSuccessPanelStatus(text) {
   const t = String(text || '').trim();
   if (!t) return false;
   return (
-    /^(?:Success By\s+(?:HUMERA(?:\s+TRAVELS)?|OCEAN)|HUMERA TRAVELS)\b/i.test(t) ||
+    /^(?:Success By\s+(?:SPEED(?:\s+PRO)?|HUMERA(?:\s+TRAVELS|\s+PRO)?|OCEAN)|(?:SPEED PRO|HUMERA TRAVELS))\b/i.test(t) ||
     /^(?:BOOKED!?\s*PNR|Done PNR|SUCCESS!?\s*PNR)/i.test(t)
   );
 }
@@ -230,8 +230,8 @@ function renderSuccessStatus(text) {
   setFinalHitAnimation(false);
   const t = String(text || '').trim();
   const m =
-    t.match(/^(Success By (?:HUMERA(?:\s+TRAVELS)?|OCEAN)\s+\S+)\s*[·\-–—]\s*PNR\s+(\d{3,})/i) ||
-    t.match(/^(Success By (?:HUMERA(?:\s+TRAVELS)?|OCEAN).+?)\s+PNR\s+(\d{3,})/i);
+    t.match(/^(Success By (?:SPEED(?:\s+PRO)?|HUMERA(?:\s+TRAVELS|\s+PRO)?|OCEAN)\s+\S+)\s*[·\-–—]\s*PNR\s+(\d{3,})/i) ||
+    t.match(/^(Success By (?:SPEED(?:\s+PRO)?|HUMERA(?:\s+TRAVELS|\s+PRO)?|OCEAN).+?)\s+PNR\s+(\d{3,})/i);
   let head = t;
   let pnrMasked = '';
   if (m) {
@@ -243,10 +243,10 @@ function renderSuccessStatus(text) {
       pnrMasked = maskPnrDigits(pnrOnly[1]);
       head =
         t.replace(/\s*[·\-–—]?\s*\bPNR[=:\s]+\d{3,}.*$/i, '').trim() ||
-        'Success By HUMERA PRO';
+        'Success By SPEED PRO';
     }
   }
-  head = head.replace(/\b(?:HUMERA TRAVELS|OCEAN)\b/gi, 'HUMERA PRO');
+  head = head.replace(/\b(?:HUMERA TRAVELS|HUMERA PRO|HUMERA|OCEAN)\b/gi, 'SPEED PRO');
   statusBar.classList.remove('is-error-status');
   statusBar.classList.add('is-success-status');
   statusBar.innerHTML =
