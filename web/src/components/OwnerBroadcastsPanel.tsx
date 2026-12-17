@@ -721,7 +721,7 @@ export function OwnerBroadcastsPanel({
               rows={5}
               value={newsLines}
               onChange={(e) => setNewsLines(e.target.value)}
-              placeholder={'Welcome to HUMERA PRO\nWORKING PAYMENT GATEWAY\nHDFC_QR SBI_QR PHONEPE_QR PAYTM_QR'}
+              placeholder={'Welcome to SPEED PRO\nWORKING PAYMENT GATEWAY\nHDFC_QR SBI_QR PHONEPE_QR PAYTM_QR'}
             />
           </div>
 

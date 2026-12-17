@@ -272,7 +272,7 @@ export function OwnerDashboard() {
 
   return (
     <DashboardShell
-      title="HUMERA PRO — Owner Master Console"
+      title="SPEED PRO — Owner Master Console"
       subtitle="Global hierarchy control, multi-tier license analytics, quota pools, releases, and audit governance"
       navItems={navItems}
       activeTab={activeTab}

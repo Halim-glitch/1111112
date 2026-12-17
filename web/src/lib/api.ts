@@ -228,7 +228,7 @@ export async function generateLicenseKey(input: {
   const { data, error } = await supabase.rpc('generate_license_key', {
     p_duration_days: input.durationDays,
     p_assigned_to: input.assignedTo ?? null,
-    p_starts_on_activation: input.startsOnActivation ?? true,
+    p_starts_on_activation: input.startsOnActivation ?? false,
     p_max_devices: input.maxDevices ?? 1,
     p_metadata: {},
     p_key_name: input.keyName?.trim() || null,

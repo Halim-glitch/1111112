@@ -7,13 +7,13 @@ export function BrandLogo({
 }) {
   const src =
     variant === 'dark'
-      ? '/brand/humera-pro-logo-dark-text.svg'
-      : '/brand/humera-pro-logo-light-text.svg';
+      ? '/brand/speed-pro-logo-dark-text.svg'
+      : '/brand/speed-pro-logo-light-text.svg';
 
   return (
     <img
       src={src}
-      alt="HUMERA PRO"
+      alt="SPEED PRO"
       style={{
         height,
         width: 'auto',

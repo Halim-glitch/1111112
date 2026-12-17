@@ -136,8 +136,8 @@ export function CustomersEndUsersTable({
                       <div>To: @{memberMap.get(lic.assigned_to) ?? lic.assigned_to.slice(0, 8)}</div>
                     </td>
                     <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                      <div>{lic.duration_days}d</div>
-                      <div>{lic.expires_at ? new Date(lic.expires_at).toLocaleDateString() : 'On activation'}</div>
+                      <div>{lic.duration_days}d (Gen: {new Date(lic.created_at).toLocaleString()})</div>
+                      <div>{lic.expires_at ? `Exp: ${new Date(lic.expires_at).toLocaleString()}` : 'On activation'}</div>
                     </td>
                     <td>
                       <span className={`pill pill-${lic.status}`}>{lic.status}</span>

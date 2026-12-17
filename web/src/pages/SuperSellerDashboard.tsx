@@ -5,7 +5,7 @@ export function SuperSellerDashboard() {
     <BranchDashboardView
       role="super_seller"
       title="Super Seller Dashboard"
-      subtitle="Manage Sellers, quota allocations, seller-wise key statistics, and recent activity"
+      subtitle="Manage Sellers, quota allocations, and seller-wise key statistics"
       childPluralLabel="Sellers"
     />
   );

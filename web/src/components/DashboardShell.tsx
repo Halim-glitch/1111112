@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, KeyRound, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LogOut, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { formatUsername, ROLE_LABEL_MAP } from '../lib/types';
@@ -170,6 +170,37 @@ export function DashboardShell({
               </button>
             )}
           </header>
+
+          {profile && (
+            <div
+              className="glass-card"
+              role="status"
+              style={{
+                padding: '12px 16px',
+                marginBottom: 14,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                background: 'linear-gradient(125deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.12) 55%, rgba(139, 92, 246, 0.14))',
+                borderColor: 'rgba(56, 189, 248, 0.38)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Sparkles size={18} color="var(--cyan)" />
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 800, letterSpacing: '-0.01em' }}>
+                    Welcome to {profile.full_name?.trim() || formatUsername(profile.email)}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    Signed in as {ROLE_LABEL_MAP[profile.role]} (@{formatUsername(profile.email)}) • SPEED PRO Console
+                  </div>
+                </div>
+              </div>
+              <span className="pill pill-ok">Active Session</span>
+            </div>
+          )}
 
           <PortalNotificationBanner summaryStats={bannerSummary} />
 
