@@ -457,7 +457,7 @@ export function LicenseManagementPanel({
                     }
                   }}
                 >
-                  <option value="30">1 Month (30d Default)</option>
+                  <option value="30">1 Month (30d)</option>
                   {maxAllowedDays >= 60 && <option value="60">2 Months (60d)</option>}
                   {maxAllowedDays >= 90 && <option value="90">3 Months (90d)</option>}
                   {maxAllowedDays >= 180 && <option value="180">6 Months (180d)</option>}
@@ -491,7 +491,7 @@ export function LicenseManagementPanel({
                     }
                   }}
                 >
-                  <option value="30">1 Month (30d Default)</option>
+                  <option value="30">1 Month (30d)</option>
                   <option value="1">1 Day (Owner)</option>
                   <option value="7">7 Days (Owner)</option>
                   <option value="15">15 Days (Owner)</option>
@@ -528,8 +528,8 @@ export function LicenseManagementPanel({
                 value={startsOnActivation ? 'activation' : 'immediate'}
                 onChange={(e) => setStartsOnActivation(e.target.value === 'activation')}
               >
-                <option value="immediate">Starts Immediately at Generation</option>
-                <option value="activation">Starts on First Activation (Owner)</option>
+                <option value="immediate">Immediate (At Generation)</option>
+                <option value="activation">On First Activation (Owner)</option>
               </select>
             ) : (
               <input

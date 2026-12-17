@@ -133,6 +133,15 @@ html, body, #root {
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
+select.input-field {
+  height: 41px;
+  padding: 0 12px;
+  line-height: 39px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .input-field:focus {
   border-color: var(--cyan);
   background: rgba(8, 17, 38, 0.98);
