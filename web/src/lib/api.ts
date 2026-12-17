@@ -140,6 +140,47 @@ export async function setChildQuota(childId: string, newLimit: number, reason = 
   return data;
 }
 
+export async function transferQuotaBalance(targetUserId: string, amount: number, reason = '') {
+  const { data, error } = await supabase.rpc('transfer_quota_balance', {
+    p_target_user_id: targetUserId,
+    p_amount: amount,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data as {
+    ok: boolean;
+    target_user_id: string;
+    amount: number;
+    sender_available: number;
+    recipient_limit: number;
+    recipient_available: number;
+  };
+}
+
+export async function ownerBulkUpdateUsers(userIds: string[], action: 'block' | 'unblock', reason = '') {
+  const { data, error } = await supabase.rpc('owner_bulk_update_users', {
+    p_user_ids: userIds,
+    p_action: action,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; action: string; processed: number; skipped: number };
+}
+
+export async function ownerBulkUpdateKeys(
+  licenseIds: string[],
+  action: 'block' | 'unblock' | 'delete' | 'publish',
+  reason = '',
+) {
+  const { data, error } = await supabase.rpc('owner_bulk_update_keys', {
+    p_license_ids: licenseIds,
+    p_action: action,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; action: string; processed: number; skipped: number };
+}
+
 export async function adjustOwnerQuota(newLimit: number, reason = '') {
   const { data, error } = await supabase.rpc('adjust_owner_quota', {
     p_new_limit: newLimit,
@@ -218,13 +259,17 @@ export async function generateDemoKeysBatch(batchLabel: string, assignedTo?: str
   };
 }
 
-export async function ownerUnblockLicenseKey(licenseId: string, reason = '') {
-  const { data, error } = await supabase.rpc('owner_unblock_license_key', {
+export async function unblockLicenseKey(licenseId: string, reason = '') {
+  const { data, error } = await supabase.rpc('unblock_license_key', {
     p_license_id: licenseId,
     p_reason: reason,
   });
   if (error) throw error;
   return data;
+}
+
+export async function ownerUnblockLicenseKey(licenseId: string, reason = '') {
+  return unblockLicenseKey(licenseId, reason);
 }
 
 export async function ownerAdjustLicenseDuration(licenseId: string, newDurationDays: number, reason = '') {
@@ -237,13 +282,17 @@ export async function ownerAdjustLicenseDuration(licenseId: string, newDurationD
   return data;
 }
 
-export async function ownerDeleteLicenseKey(licenseId: string, reason = '') {
-  const { data, error } = await supabase.rpc('owner_delete_license_key', {
+export async function deleteLicenseKey(licenseId: string, reason = '') {
+  const { data, error } = await supabase.rpc('delete_license_key', {
     p_license_id: licenseId,
     p_reason: reason,
   });
   if (error) throw error;
   return data;
+}
+
+export async function ownerDeleteLicenseKey(licenseId: string, reason = '') {
+  return deleteLicenseKey(licenseId, reason);
 }
 
 export async function publishLicenseKey(licenseId: string) {

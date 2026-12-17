@@ -129,7 +129,7 @@ export function CreateChildModal({
 
           <div>
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-              Initial Quota Allocation (Your available pool: {availableQuota})
+              Initial Keys to Transfer (Deducted from your available: {availableQuota})
             </label>
             <input
               className="input-field"

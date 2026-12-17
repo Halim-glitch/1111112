@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Ban,
   CalendarClock,
   Check,
   Copy,
@@ -18,17 +17,17 @@ import {
 import {
   blockLicenseKey,
   checkCustomLicenseKeyAvailable,
+  deleteLicenseKey,
   fetchPortalRulesConfig,
   generateDemoKeysBatch,
   generateLicenseKey,
   ownerAdjustLicenseDuration,
-  ownerDeleteLicenseKey,
-  ownerUnblockLicenseKey,
+  ownerBulkUpdateKeys,
   publishLicenseKey,
   requestDeviceReset,
   resetDeviceBinding,
-  revokeLicenseKey,
   transferLicenseKey,
+  unblockLicenseKey,
 } from '../lib/api';
 import {
   formatUsername,
@@ -40,6 +39,7 @@ import {
 } from '../lib/types';
 import { EvidenceModal } from './EvidenceModal';
 import { KeyLogsModal } from './KeyLogsModal';
+import { ReasonModal } from './ReasonModal';
 
 interface SessionKeyRecord {
   id: string;
@@ -115,6 +115,8 @@ export function LicenseManagementPanel({
 
   const [evidenceLic, setEvidenceLic] = useState<LicenseKey | null>(null);
   const [logsLic, setLogsLic] = useState<LicenseKey | null>(null);
+  const [selectedKeyIds, setSelectedKeyIds] = useState<Set<string>>(new Set());
+  const [blockModal, setBlockModal] = useState<{ mode: 'single'; lic: LicenseKey } | { mode: 'bulk'; ids: string[] } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -152,12 +154,55 @@ export function LicenseManagementPanel({
         (l.full_key ?? '').toLowerCase().includes(q) ||
         l.key_prefix.toLowerCase().includes(q) ||
         (l.device_name ?? '').toLowerCase().includes(q) ||
+        l.status.toLowerCase().includes(q) ||
         l.id.toLowerCase().includes(q) ||
         creatorEmail.includes(q) ||
         assigneeEmail.includes(q)
       );
     });
   }, [licenses, search, statusFilter, memberEmailMap]);
+
+  const selectedFilteredCount = useMemo(
+    () => filtered.filter((l) => selectedKeyIds.has(l.id)).length,
+    [filtered, selectedKeyIds],
+  );
+
+  const toggleSelectKey = (id: string) => {
+    setSelectedKeyIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (selectedFilteredCount === filtered.length && filtered.length > 0) {
+      setSelectedKeyIds(new Set());
+    } else {
+      setSelectedKeyIds(new Set(filtered.map((l) => l.id)));
+    }
+  };
+
+  const runBulkKeys = async (action: 'block' | 'unblock' | 'publish' | 'delete', reason = '') => {
+    const ids = Array.from(selectedKeyIds);
+    if (!ids.length) return;
+    setBusyId('__bulk__');
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await ownerBulkUpdateKeys(ids, action, reason);
+      setActionSuccess(
+        `Bulk ${action} complete: ${res.processed} key(s) updated${res.skipped ? `, ${res.skipped} skipped` : ''}.`,
+      );
+      setSelectedKeyIds(new Set());
+      await onChanged();
+    } catch (err) {
+      setActionError((err as Error).message || 'Bulk key action failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const validateCustomKeyAndName = async (
     rawCustomKey: string,
@@ -522,12 +567,12 @@ export function LicenseManagementPanel({
             Licenses ({filtered.length})
           </h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ position: 'relative', minWidth: 230 }}>
+            <div style={{ position: 'relative', minWidth: 250 }}>
               <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
               <input
                 className="input-field"
                 style={{ paddingLeft: 32, paddingTop: 8, paddingBottom: 8 }}
-                placeholder="Search key prefix, device, user…"
+                placeholder="Search key, name, status, device, user…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -543,16 +588,86 @@ export function LicenseManagementPanel({
               <option value="published">Published</option>
               <option value="active">Active</option>
               <option value="expired">Expired</option>
-              <option value="revoked">Revoked</option>
               <option value="blocked">Blocked</option>
             </select>
           </div>
         </div>
 
+        {role === 'owner' && selectedKeyIds.size > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '10px 14px',
+              marginBottom: 14,
+              borderRadius: 10,
+              background: 'rgba(0, 229, 255, 0.08)',
+              border: '1px solid var(--border-cyan)',
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--cyan)' }}>
+              {selectedKeyIds.size} key{selectedKeyIds.size === 1 ? '' : 's'} selected
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busyId === '__bulk__'}
+                onClick={() => void runBulkKeys('publish', 'Bulk published by Owner')}
+              >
+                <Send size={12} /> Publish Selected
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={busyId === '__bulk__'}
+                onClick={() => setBlockModal({ mode: 'bulk', ids: Array.from(selectedKeyIds) })}
+              >
+                <ShieldAlert size={12} /> Block Selected
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busyId === '__bulk__'}
+                onClick={() => void runBulkKeys('unblock', 'Bulk unblocked by Owner')}
+              >
+                <Unlock size={12} /> Unblock Selected
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                disabled={busyId === '__bulk__'}
+                onClick={() => {
+                  if (!window.confirm(`Permanently delete ${selectedKeyIds.size} selected license key(s)?`)) return;
+                  void runBulkKeys('delete', 'Bulk deleted by Owner');
+                }}
+              >
+                <Trash2 size={12} /> Delete Selected
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedKeyIds(new Set())}>
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
+                {role === 'owner' && (
+                  <th style={{ width: 34 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all keys"
+                      checked={filtered.length > 0 && selectedFilteredCount === filtered.length}
+                      onChange={toggleSelectAllFiltered}
+                    />
+                  </th>
+                )}
                 <th>Key</th>
                 <th>Status</th>
                 <th>Duration</th>
@@ -565,7 +680,7 @@ export function LicenseManagementPanel({
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
+                  <td colSpan={role === 'owner' ? 8 : 7} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 24 }}>
                     No licenses match your filters.
                   </td>
                 </tr>
@@ -573,8 +688,24 @@ export function LicenseManagementPanel({
                 filtered.map((lic) => {
                   const displayKey = lic.full_key || sessionKeys[lic.id]?.key || lic.key_prefix;
                   const resetRequested = Boolean(lic.metadata?.device_reset_requested);
+                  const isOwnerLocked = lic.status === 'blocked' && lic.blocked_by_role === 'owner';
+                  const canBlock = role !== 'seller' && lic.status !== 'blocked' && !(isOwnerLocked && role !== 'owner');
+                  const canUnblock =
+                    lic.status === 'blocked' &&
+                    (role === 'owner' || (role === 'admin' && !isOwnerLocked));
+                  const canDelete = role === 'owner' || (role === 'admin' && !isOwnerLocked);
                   return (
                     <tr key={lic.id}>
+                      {role === 'owner' && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${displayKey}`}
+                            checked={selectedKeyIds.has(lic.id)}
+                            onChange={() => toggleSelectKey(lic.id)}
+                          />
+                        </td>
+                      )}
                       <td>
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                           {lic.key_name && (
@@ -695,21 +826,6 @@ export function LicenseManagementPanel({
                               Transfer
                             </button>
                           )}
-                          {role !== 'seller' && lic.status !== 'revoked' && (
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              disabled={busyId === lic.id}
-                              onClick={() => {
-                                const reason = window.prompt('Revoke reason:', 'Revoked by administrator');
-                                if (reason !== null) {
-                                  void runAction(lic.id, () => revokeLicenseKey(lic.id, reason), 'License revoked.');
-                                }
-                              }}
-                            >
-                              <Ban size={12} /> Revoke
-                            </button>
-                          )}
                           {role === 'owner' && (
                             <button
                               type="button"
@@ -736,41 +852,41 @@ export function LicenseManagementPanel({
                               <CalendarClock size={12} /> Days
                             </button>
                           )}
-                          {role === 'owner' && lic.status === 'blocked' && (
+                          {canUnblock && (
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"
                               disabled={busyId === lic.id}
                               onClick={() =>
-                                void runAction(lic.id, () => ownerUnblockLicenseKey(lic.id, 'Unblocked by Owner'), 'License unblocked.')
+                                void runAction(lic.id, () => unblockLicenseKey(lic.id, `Unblocked by ${role}`), 'License unblocked.')
                               }
                             >
                               <Unlock size={12} /> Unblock
                             </button>
                           )}
-                          {role !== 'seller' && lic.status !== 'blocked' && lic.status !== 'revoked' && (
+                          {isOwnerLocked && role !== 'owner' && (
+                            <span className="pill pill-danger" title="Only Owner can unblock an Owner-blocked key">
+                              Owner Blocked
+                            </span>
+                          )}
+                          {canBlock && (
                             <button
                               type="button"
                               className="btn btn-danger btn-sm"
                               disabled={busyId === lic.id}
-                              onClick={() => {
-                                const reason = window.prompt('Block reason:', 'Suspicious activity');
-                                if (reason !== null) {
-                                  void runAction(lic.id, () => blockLicenseKey(lic.id, reason), 'License blocked.');
-                                }
-                              }}
+                              onClick={() => setBlockModal({ mode: 'single', lic })}
                             >
                               <ShieldAlert size={12} /> Block
                             </button>
                           )}
-                          {role === 'owner' && (
+                          {canDelete && (
                             <button
                               type="button"
                               className="btn btn-danger btn-sm"
                               disabled={busyId === lic.id}
                               onClick={() => {
                                 if (!window.confirm(`Permanently delete license "${displayKey}"?`)) return;
-                                void runAction(lic.id, () => ownerDeleteLicenseKey(lic.id, 'Deleted by Owner'), 'License deleted.');
+                                void runAction(lic.id, () => deleteLicenseKey(lic.id, `Deleted by ${role}`), 'License deleted.');
                               }}
                             >
                               <Trash2 size={12} /> Delete
@@ -803,6 +919,27 @@ export function LicenseManagementPanel({
 
       {evidenceLic && <EvidenceModal license={evidenceLic} onClose={() => setEvidenceLic(null)} />}
       {logsLic && <KeyLogsModal license={logsLic} onClose={() => setLogsLic(null)} />}
+      {blockModal && (
+        <ReasonModal
+          title={blockModal.mode === 'bulk' ? `Block ${blockModal.ids.length} Selected Key(s)` : 'Block License Key'}
+          description={
+            blockModal.mode === 'bulk'
+              ? 'Blocked keys are immediately locked out of the desktop app. Only the Owner can unblock Owner-blocked keys.'
+              : `Blocking "${blockModal.lic.full_key || blockModal.lic.key_prefix}" stops desktop activation and verification immediately.`
+          }
+          confirmLabel={blockModal.mode === 'bulk' ? 'Block Selected Keys' : 'Block Key'}
+          defaultReason="Blocked by administrator"
+          placeholder="Enter block reason (shown during key activation)…"
+          onClose={() => setBlockModal(null)}
+          onConfirm={async (reason) => {
+            if (blockModal.mode === 'bulk') {
+              await runBulkKeys('block', reason);
+            } else {
+              await runAction(blockModal.lic.id, () => blockLicenseKey(blockModal.lic.id, reason), 'License blocked.');
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

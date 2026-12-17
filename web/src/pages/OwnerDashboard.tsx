@@ -10,7 +10,9 @@ import {
   PackageCheck,
   Search,
   Settings,
+  ShieldAlert,
   Sliders,
+  Unlock,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   fetchOwnerAnalytics,
   fetchQuotaLogs,
   fetchSystemSettings,
+  ownerBulkUpdateUsers,
   publishAppRelease,
   toggleUserActive,
   updateSystemSetting,
@@ -46,6 +49,7 @@ import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 import { OwnerBroadcastsPanel } from '../components/OwnerBroadcastsPanel';
 import { BlockUserModal } from '../components/BlockUserModal';
+import { ReasonModal } from '../components/ReasonModal';
 
 export function OwnerDashboard() {
   const { profile } = useAuth();
@@ -66,6 +70,9 @@ export function OwnerDashboard() {
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [bulkUserBlockModal, setBulkUserBlockModal] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [ownerPoolInput, setOwnerPoolInput] = useState('');
 
   // Release form
@@ -449,42 +456,129 @@ export function OwnerDashboard() {
         </div>
       )}
 
-      {activeTab === 'branches' && (
-        <section className="glass-card" style={{ padding: 18 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Global Branch & User Management</h2>
-              <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                Create Admin branches and manage activation across all downline tiers.
-              </p>
+      {activeTab === 'branches' && (() => {
+        const nonOwnerUsers = members.filter((m) => m.role !== 'owner');
+        const allSelected = nonOwnerUsers.length > 0 && nonOwnerUsers.every((u) => selectedUserIds.has(u.id));
+        const toggleSelectUser = (id: string) => {
+          setSelectedUserIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+          });
+        };
+        const toggleAllUsers = () => {
+          if (allSelected) setSelectedUserIds(new Set());
+          else setSelectedUserIds(new Set(nonOwnerUsers.map((u) => u.id)));
+        };
+        const runBulkUsers = async (action: 'block' | 'unblock', reason: string) => {
+          setBulkBusy(true);
+          setError(null);
+          try {
+            const res = await ownerBulkUpdateUsers(Array.from(selectedUserIds), action, reason);
+            setNotice(`Bulk user ${action}: ${res.processed} account(s) updated${res.skipped ? `, ${res.skipped} skipped` : ''}.`);
+            setSelectedUserIds(new Set());
+            await loadData();
+          } catch (err) {
+            setError((err as Error).message || 'Bulk user action failed.');
+          } finally {
+            setBulkBusy(false);
+          }
+        };
+
+        return (
+          <section className="glass-card" style={{ padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Global Branch & User Management</h2>
+                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  Your Owner Balance: <strong style={{ color: 'var(--cyan)' }}>{ownerAvailable}</strong> • Create Admin branches, transfer key balances, or select multiple users for bulk actions.
+                </p>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateAdmin(true)}>
+                <UserPlus size={14} /> Create Admin
+              </button>
             </div>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateAdmin(true)}>
-              <UserPlus size={14} /> Create Admin
-            </button>
-          </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Role</th>
-                  <th>Quota (Avail / Limit)</th>
-                  <th>Keys Gen</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members
-                  .filter((m) => m.role !== 'owner')
-                  .map((m) => (
+
+            {selectedUserIds.size > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '10px 14px',
+                  marginBottom: 14,
+                  borderRadius: 10,
+                  background: 'rgba(0, 229, 255, 0.08)',
+                  border: '1px solid var(--border-cyan)',
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--cyan)' }}>
+                  {selectedUserIds.size} user{selectedUserIds.size === 1 ? '' : 's'} selected
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={bulkBusy}
+                    onClick={() => setBulkUserBlockModal(true)}
+                  >
+                    <ShieldAlert size={12} /> Block Selected
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={bulkBusy}
+                    onClick={() => void runBulkUsers('unblock', 'Bulk unblocked by Owner')}
+                  >
+                    <Unlock size={12} /> Unblock Selected
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedUserIds(new Set())}>
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 34 }}>
+                      <input type="checkbox" aria-label="Select all users" checked={allSelected} onChange={toggleAllUsers} />
+                    </th>
+                    <th>Account</th>
+                    <th>Role</th>
+                    <th>Balance (Avail / Sent / Used)</th>
+                    <th>Keys Gen</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nonOwnerUsers.map((m) => (
                     <tr key={m.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${formatUsername(m.email)}`}
+                          checked={selectedUserIds.has(m.id)}
+                          onChange={() => toggleSelectUser(m.id)}
+                        />
+                      </td>
                       <td>
                         <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
                       </td>
                       <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
-                      <td>{m.available_quota} / {m.quota_limit}</td>
+                      <td>
+                        <strong style={{ color: 'var(--cyan)' }}>{m.available_quota}</strong>
+                        <span style={{ color: 'var(--text-secondary)', fontSize: 11.5 }}>
+                          {' '}/ Sent {m.allocated_out ?? 0} / Used {m.consumed}
+                        </span>
+                      </td>
                       <td>{m.keys_generated}</td>
                       <td>
                         <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Blocked'}</span>
@@ -494,11 +588,9 @@ export function OwnerDashboard() {
                       </td>
                       <td>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {m.parent_id === profile?.id && (
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
-                              <Sliders size={12} /> Quota
-                            </button>
-                          )}
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
+                            <Sliders size={12} /> Send Keys
+                          </button>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -529,11 +621,12 @@ export function OwnerDashboard() {
                       </td>
                     </tr>
                   ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })()}
 
       {activeTab === 'quotas' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -791,6 +884,23 @@ export function OwnerDashboard() {
           onConfirm={async (reason) => {
             await toggleUserActive(blockTarget.id, false, reason);
             setNotice(`Blocked @${formatUsername(blockTarget.email)} & downline branch: ${reason}`);
+            await loadData();
+          }}
+        />
+      )}
+
+      {bulkUserBlockModal && (
+        <ReasonModal
+          title={`Block ${selectedUserIds.size} Selected User(s)`}
+          description="Selected users (and all downlines/keys under their branches) will be locked immediately with this reason."
+          confirmLabel="Block Selected Users"
+          defaultReason="Bulk blocked by Owner"
+          placeholder="Enter block reason (shown on login & key activation)…"
+          onClose={() => setBulkUserBlockModal(false)}
+          onConfirm={async (reason) => {
+            const res = await ownerBulkUpdateUsers(Array.from(selectedUserIds), 'block', reason);
+            setNotice(`Bulk user block: ${res.processed} account(s) locked (${reason}).`);
+            setSelectedUserIds(new Set());
             await loadData();
           }}
         />

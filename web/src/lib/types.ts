@@ -40,6 +40,9 @@ export interface LicenseKey {
   activation_count: number;
   revoked_at: string | null;
   revoked_reason: string | null;
+  blocked_by_user_id?: string | null;
+  blocked_by_role?: AppRole | null;
+  blocked_at?: string | null;
   is_demo?: boolean;
   demo_batch_id?: string | null;
   metadata: Record<string, unknown>;
@@ -103,9 +106,11 @@ export interface MemberBreakdown {
   is_active: boolean;
   blocked_reason?: string | null;
   cascade_blocked_by?: string | null;
+  blocked_by_role?: AppRole | null;
   created_at: string;
   quota_limit: number;
   consumed: number;
+  allocated_out?: number;
   available_quota: number;
   keys_generated: number;
   keys_assigned: number;

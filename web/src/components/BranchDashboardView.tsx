@@ -133,10 +133,10 @@ export function BranchDashboardView({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="stat-grid">
             <div className="stat-tile">
-              <div className="stat-label">Available Quota</div>
+              <div className="stat-label">Available Key Balance</div>
               <div className="stat-value" style={{ color: 'var(--cyan)' }}>{availableQuota}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Limit {analytics.quota?.quota_limit ?? 0} • Allocated {analytics.quota?.child_allocated ?? 0} • Used {analytics.quota?.consumed ?? 0}
+                Wallet {analytics.quota?.quota_limit ?? 0} • Sent {analytics.quota?.child_allocated ?? 0} • Used {analytics.quota?.consumed ?? 0}
               </div>
             </div>
             <div className="stat-tile">
@@ -270,7 +270,7 @@ export function BranchDashboardView({
                 {members
                   .filter((m) => m.id !== profile?.id)
                   .map((m) => {
-                    const isImmediateChild = m.parent_id === profile?.id;
+                    const isOwnerBlocked = !m.is_active && m.blocked_by_role === 'owner';
                     return (
                       <tr key={m.id}>
                         <td>
@@ -279,7 +279,7 @@ export function BranchDashboardView({
                         </td>
                         <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
                         <td>{m.quota_limit}</td>
-                        <td>{m.consumed}</td>
+                        <td>{m.consumed}{typeof m.allocated_out === 'number' && m.allocated_out > 0 ? ` (Sent ${m.allocated_out})` : ''}</td>
                         <td style={{ color: 'var(--cyan)', fontWeight: 700 }}>{m.available_quota}</td>
                         <td>
                           <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>
@@ -293,11 +293,9 @@ export function BranchDashboardView({
                         </td>
                         <td>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {isImmediateChild && (
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
-                                <Sliders size={12} /> Quota
-                              </button>
-                            )}
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
+                              <Sliders size={12} /> Send Keys
+                            </button>
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -308,13 +306,17 @@ export function BranchDashboardView({
                             >
                               <KeyRound size={12} /> Reset Password
                             </button>
-                            <button
-                              type="button"
-                              className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
-                              onClick={() => void handleToggleUser(m)}
-                            >
-                              {m.is_active ? 'Block' : 'Unblock'}
-                            </button>
+                            {isOwnerBlocked && role !== 'owner' ? (
+                              <span className="pill pill-danger">Blocked by Owner</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
+                                onClick={() => void handleToggleUser(m)}
+                              >
+                                {m.is_active ? 'Block' : 'Unblock'}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
