@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Image as ImageIcon, KeyRound, LayoutDashboard, Wallet } from 'lucide-react';
+import { Image as ImageIcon, KeyRound, LayoutDashboard, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatUsername } from '../lib/types';
 import {
   fetchAccessibleLicenses,
   fetchBranchAnalytics,
-  fetchKeyLogs,
   fetchPaymentSettlements,
   fetchSystemSettings,
 } from '../lib/api';
-import type { BranchAnalytics, KeyLog, LicenseKey, PaymentSettlement } from '../lib/types';
+import type { BranchAnalytics, LicenseKey, PaymentSettlement } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
@@ -19,7 +18,6 @@ export function SellerDashboard() {
   const [activeTab, setActiveTab] = useState('keys');
   const [analytics, setAnalytics] = useState<BranchAnalytics | null>(null);
   const [licenses, setLicenses] = useState<LicenseKey[]>([]);
-  const [logs, setLogs] = useState<KeyLog[]>([]);
   const [settlements, setSettlements] = useState<PaymentSettlement[]>([]);
   const [allowDirectReset, setAllowDirectReset] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -29,16 +27,14 @@ export function SellerDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [branchData, licList, logList, settings, settleList] = await Promise.all([
+      const [branchData, licList, settings, settleList] = await Promise.all([
         fetchBranchAnalytics(),
         fetchAccessibleLicenses(),
-        fetchKeyLogs(),
         fetchSystemSettings(),
         profile?.id ? fetchPaymentSettlements(profile.id) : Promise.resolve([]),
       ]);
       setAnalytics(branchData);
       setLicenses(licList);
-      setLogs(logList);
       setSettlements(settleList);
       const resetSetting = settings.find((s) => s.key === 'allow_seller_device_reset');
       setAllowDirectReset(Boolean(resetSetting?.value));
@@ -47,7 +43,7 @@ export function SellerDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [profile?.id]);
 
   useEffect(() => {
     void loadData();
@@ -57,11 +53,10 @@ export function SellerDashboard() {
   const myBilling = analytics?.billing;
 
   const navItems: NavItem[] = [
-    { id: 'keys', label: 'Generate & Keys', icon: <KeyRound size={16} /> },
+    { id: 'keys', label: 'Customers & Keys', icon: <KeyRound size={16} /> },
     { id: 'wallet', label: 'Wallet & Dues', icon: <Wallet size={16} /> },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
     { id: 'overview', label: 'Statistics', icon: <LayoutDashboard size={16} /> },
-    { id: 'logs', label: 'Verification Logs', icon: <Activity size={16} /> },
   ];
 
   return (
@@ -268,46 +263,6 @@ export function SellerDashboard() {
             <div className="stat-value" style={{ color: 'var(--warn)' }}>{analytics.verification_failures}</div>
           </div>
         </div>
-      )}
-
-      {activeTab === 'logs' && (
-        <section className="glass-card" style={{ padding: 18 }}>
-          <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Verification & Key History</h2>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Device</th>
-                  <th>IP Address</th>
-                  <th>Details</th>
-                  <th>Timestamp</th>
-                </tr>
-              </thead>
-              <tbody>
-                {logs.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
-                      No verification history yet.
-                    </td>
-                  </tr>
-                ) : (
-                  logs.map((l) => (
-                    <tr key={l.id}>
-                      <td><span className="pill pill-cyan">{l.event_type}</span></td>
-                      <td>{l.device_name || '—'}</td>
-                      <td className="mono" style={{ fontSize: 12 }}>{l.ip_address || '—'}</td>
-                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                        {JSON.stringify(l.details)}
-                      </td>
-                      <td style={{ fontSize: 12 }}>{new Date(l.created_at).toLocaleString()}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
       )}
     </DashboardShell>
   );

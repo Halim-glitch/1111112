@@ -35,6 +35,8 @@ import {
 } from '../lib/api';
 import {
   formatUsername,
+  getSubtreeMemberIds,
+  getUplineChainInfo,
   type AppRelease,
   type KeyLog,
   type LicenseKey,
@@ -53,6 +55,10 @@ import { OwnerBroadcastsPanel } from '../components/OwnerBroadcastsPanel';
 import { BlockUserModal } from '../components/BlockUserModal';
 import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { ReasonModal } from '../components/ReasonModal';
+import { AdminInspectorView } from '../components/AdminInspectorView';
+import { CustomersEndUsersTable } from '../components/CustomersEndUsersTable';
+
+type OwnerDirectoryTab = 'admin' | 'master' | 'super_seller' | 'seller' | 'customers';
 
 export function OwnerDashboard() {
   const { profile } = useAuth();
@@ -78,6 +84,9 @@ export function OwnerDashboard() {
   const [bulkUserBlockModal, setBulkUserBlockModal] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [ownerPoolInput, setOwnerPoolInput] = useState('');
+  const [directoryTab, setDirectoryTab] = useState<OwnerDirectoryTab>('admin');
+  const [directorySearch, setDirectorySearch] = useState('');
+  const [inspectedAdminId, setInspectedAdminId] = useState<string | null>(null);
 
   // Release form
   const [relVersion, setRelVersion] = useState('1.1.2');
@@ -484,8 +493,67 @@ export function OwnerDashboard() {
       )}
 
       {activeTab === 'branches' && (() => {
-        const nonOwnerUsers = members.filter((m) => m.role !== 'owner');
-        const allSelected = nonOwnerUsers.length > 0 && nonOwnerUsers.every((u) => selectedUserIds.has(u.id));
+        const memberMap = new Map(members.map((m) => [m.id, m]));
+        const adminsList = members.filter((m) => m.role === 'admin');
+        const mastersList = members.filter((m) => m.role === 'master');
+        const superSellersList = members.filter((m) => m.role === 'super_seller');
+        const sellersList = members.filter((m) => m.role === 'seller');
+        const inspectedAdmin = inspectedAdminId ? adminsList.find((a) => a.id === inspectedAdminId) ?? null : null;
+
+        const handleBlockOrUnblock = (m: MemberBreakdown) => {
+          if (m.is_active) {
+            setBlockTarget(m);
+          } else {
+            void toggleUserActive(m.id, true, 'Unblocked by Owner').then(() => {
+              setNotice(`Unblocked @${formatUsername(m.email)} & branch.`);
+              return loadData();
+            });
+          }
+        };
+
+        if (inspectedAdmin) {
+          return (
+            <AdminInspectorView
+              admin={inspectedAdmin}
+              members={members}
+              licenses={licenses}
+              onBack={() => setInspectedAdminId(null)}
+              onBilling={setBillingTarget}
+              onQuota={setQuotaTarget}
+              onResetPassword={(m) => {
+                setNotice(null);
+                setPasswordTarget(m);
+              }}
+              onBlockToggle={handleBlockOrUnblock}
+            />
+          );
+        }
+
+        const currentRoleRows =
+          directoryTab === 'admin'
+            ? adminsList
+            : directoryTab === 'master'
+              ? mastersList
+              : directoryTab === 'super_seller'
+                ? superSellersList
+                : directoryTab === 'seller'
+                  ? sellersList
+                  : [];
+
+        const q = directorySearch.trim().toLowerCase();
+        const filteredRows = !q
+          ? currentRoleRows
+          : currentRoleRows.filter((m) => {
+              const chain = getUplineChainInfo(m, memberMap);
+              return (
+                formatUsername(m.email).toLowerCase().includes(q) ||
+                m.full_name.toLowerCase().includes(q) ||
+                chain.parentLabel.toLowerCase().includes(q) ||
+                chain.adminLabel.toLowerCase().includes(q)
+              );
+            });
+
+        const allSelected = filteredRows.length > 0 && filteredRows.every((u) => selectedUserIds.has(u.id));
         const toggleSelectUser = (id: string) => {
           setSelectedUserIds((prev) => {
             const next = new Set(prev);
@@ -496,7 +564,7 @@ export function OwnerDashboard() {
         };
         const toggleAllUsers = () => {
           if (allSelected) setSelectedUserIds(new Set());
-          else setSelectedUserIds(new Set(nonOwnerUsers.map((u) => u.id)));
+          else setSelectedUserIds(new Set(filteredRows.map((u) => u.id)));
         };
         const runBulkUsers = async (action: 'block' | 'unblock', reason: string) => {
           setBulkBusy(true);
@@ -514,12 +582,12 @@ export function OwnerDashboard() {
         };
 
         return (
-          <section className="glass-card" style={{ padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <section className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Global Branch & User Management</h2>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Global Branch &amp; Tier Directory (1:1 Accurate)</h2>
                 <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                  Your Owner Balance: <strong style={{ color: 'var(--cyan)' }}>{ownerAvailable}</strong> • Create Admin branches, transfer key balances, or select multiple users for bulk actions.
+                  Your Owner Balance: <strong style={{ color: 'var(--cyan)' }}>{ownerAvailable}</strong> • Click any <strong>Admin</strong> to inspect their 1:1 branch, downlines, dues &amp; keys.
                 </p>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateAdmin(true)}>
@@ -527,151 +595,267 @@ export function OwnerDashboard() {
               </button>
             </div>
 
-            {selectedUserIds.size > 0 && (
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  padding: '10px 14px',
-                  marginBottom: 14,
-                  borderRadius: 10,
-                  background: 'rgba(0, 229, 255, 0.08)',
-                  border: '1px solid var(--border-cyan)',
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid var(--border-glass)', paddingBottom: 10 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${directoryTab === 'admin' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setDirectoryTab('admin');
+                  setDirectorySearch('');
+                  setSelectedUserIds(new Set());
                 }}
               >
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--cyan)' }}>
-                  {selectedUserIds.size} user{selectedUserIds.size === 1 ? '' : 's'} selected
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    disabled={bulkBusy}
-                    onClick={() => setBulkUserBlockModal(true)}
-                  >
-                    <ShieldAlert size={12} /> Block Selected
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={bulkBusy}
-                    onClick={() => void runBulkUsers('unblock', 'Bulk unblocked by Owner')}
-                  >
-                    <Unlock size={12} /> Unblock Selected
-                  </button>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedUserIds(new Set())}>
-                    Clear
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 34 }}>
-                      <input type="checkbox" aria-label="Select all users" checked={allSelected} onChange={toggleAllUsers} />
-                    </th>
-                    <th>Account</th>
-                    <th>Role</th>
-                    <th>Balance (Avail / Sent / Used)</th>
-                    <th>Keys Gen</th>
-                    <th>Rate &amp; Dues (₹)</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nonOwnerUsers.map((m) => (
-                    <tr key={m.id}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${formatUsername(m.email)}`}
-                          checked={selectedUserIds.has(m.id)}
-                          onChange={() => toggleSelectUser(m.id)}
-                        />
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
-                      </td>
-                      <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
-                      <td>
-                        <strong style={{ color: 'var(--cyan)' }}>{m.available_quota}</strong>
-                        <span style={{ color: 'var(--text-secondary)', fontSize: 11.5 }}>
-                          {' '}/ Sent {m.allocated_out ?? 0} / Used {m.consumed}
-                        </span>
-                      </td>
-                      <td>{m.keys_generated}</td>
-                      <td>
-                        <div style={{ fontSize: 12, fontWeight: 600 }}>
-                          {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Rate unset'}
-                        </div>
-                        {m.billing && m.billing.due_amount > 0 ? (
-                          <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700, marginTop: 2 }}>
-                            Due: ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: 11.5, color: '#6ee7b7', marginTop: 2 }}>
-                            {m.billing?.wallet_credit_remaining ? `Credit: ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}` : 'No dues'}
-                          </div>
-                        )}
-                        <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                          Paid ₹{((m.billing?.initial_balance ?? 0) + (m.billing?.total_paid ?? 0)).toLocaleString('en-IN')} • {m.billing?.billable_keys_used ?? 0}k used
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Blocked'}</span>
-                        {!m.is_active && m.blocked_reason && (
-                          <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 210 }}>{m.blocked_reason}</div>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
-                            <Wallet size={12} /> Rate / Mark Paid
-                          </button>
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
-                            <Sliders size={12} /> Send Keys
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              setNotice(null);
-                              setPasswordTarget(m);
-                            }}
-                          >
-                            <KeyRound size={12} /> Reset Password
-                          </button>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
-                            onClick={() => {
-                              if (m.is_active) {
-                                setBlockTarget(m);
-                              } else {
-                                void toggleUserActive(m.id, true, 'Unblocked by Owner').then(() => {
-                                  setNotice(`Unblocked @${formatUsername(m.email)} & branch.`);
-                                  return loadData();
-                                });
-                              }
-                            }}
-                          >
-                            {m.is_active ? 'Block' : 'Unblock'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                Admins ({adminsList.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${directoryTab === 'master' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setDirectoryTab('master');
+                  setDirectorySearch('');
+                  setSelectedUserIds(new Set());
+                }}
+              >
+                Masters ({mastersList.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${directoryTab === 'super_seller' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setDirectoryTab('super_seller');
+                  setDirectorySearch('');
+                  setSelectedUserIds(new Set());
+                }}
+              >
+                Super Sellers ({superSellersList.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${directoryTab === 'seller' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setDirectoryTab('seller');
+                  setDirectorySearch('');
+                  setSelectedUserIds(new Set());
+                }}
+              >
+                Sellers ({sellersList.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${directoryTab === 'customers' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setDirectoryTab('customers');
+                  setDirectorySearch('');
+                  setSelectedUserIds(new Set());
+                }}
+              >
+                Customers / End-Users ({licenses.length})
+              </button>
             </div>
+
+            {directoryTab === 'customers' ? (
+              <CustomersEndUsersTable title="All Customers / End-Users & Devices" licenses={licenses} members={members} />
+            ) : (
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                    {ROLE_LABEL_MAP[directoryTab]} Directory ({filteredRows.length} / {currentRoleRows.length})
+                  </div>
+                  <div style={{ position: 'relative', minWidth: 260 }}>
+                    <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                    <input
+                      className="input-field"
+                      style={{ paddingLeft: 32, paddingTop: 7, paddingBottom: 7 }}
+                      placeholder={`Search ${ROLE_LABEL_MAP[directoryTab].toLowerCase()}s by name, username, upline…`}
+                      value={directorySearch}
+                      onChange={(e) => setDirectorySearch(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {selectedUserIds.size > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '10px 14px',
+                      borderRadius: 10,
+                      background: 'rgba(0, 229, 255, 0.08)',
+                      border: '1px solid var(--border-cyan)',
+                    }}
+                  >
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--cyan)' }}>
+                      {selectedUserIds.size} user{selectedUserIds.size === 1 ? '' : 's'} selected
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        disabled={bulkBusy}
+                        onClick={() => setBulkUserBlockModal(true)}
+                      >
+                        <ShieldAlert size={12} /> Block Selected
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={bulkBusy}
+                        onClick={() => void runBulkUsers('unblock', 'Bulk unblocked by Owner')}
+                      >
+                        <Unlock size={12} /> Unblock Selected
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedUserIds(new Set())}>
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 34 }}>
+                          <input type="checkbox" aria-label="Select all users" checked={allSelected} onChange={toggleAllUsers} />
+                        </th>
+                        <th>Account</th>
+                        <th>{directoryTab === 'admin' ? 'Downline Count' : 'Immediate Parent / Admin'}</th>
+                        <th>Balance (Avail / Sent / Used)</th>
+                        <th>Keys Gen</th>
+                        <th>Rate &amp; Dues (₹)</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                            No {ROLE_LABEL_MAP[directoryTab].toLowerCase()}s match your search.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredRows.map((m) => {
+                          const chain = getUplineChainInfo(m, memberMap);
+                          const subtreeCount = m.role === 'admin' ? getSubtreeMemberIds(m.id, members).size - 1 : 0;
+                          return (
+                            <tr key={m.id}>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${formatUsername(m.email)}`}
+                                  checked={selectedUserIds.has(m.id)}
+                                  onChange={() => toggleSelectUser(m.id)}
+                                />
+                              </td>
+                              <td>
+                                {m.role === 'admin' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectedAdminId(m.id)}
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      padding: 0,
+                                      textAlign: 'left',
+                                      cursor: 'pointer',
+                                      color: 'var(--cyan)',
+                                      fontWeight: 700,
+                                      fontSize: 13.5,
+                                    }}
+                                    title="Click to inspect this Admin's 1:1 branch, downlines, wallet, dues & keys"
+                                  >
+                                    {m.full_name || formatUsername(m.email)} →
+                                  </button>
+                                ) : (
+                                  <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
+                                )}
+                                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>@{formatUsername(m.email)}</div>
+                              </td>
+                              <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                                {directoryTab === 'admin' ? (
+                                  <span>{subtreeCount} member(s)</span>
+                                ) : (
+                                  <>
+                                    <div>Parent: @{chain.parentLabel}</div>
+                                    <div style={{ color: 'var(--cyan)' }}>Admin: @{chain.adminLabel}</div>
+                                  </>
+                                )}
+                              </td>
+                              <td>
+                                <strong style={{ color: 'var(--cyan)' }}>{m.available_quota}</strong>
+                                <span style={{ color: 'var(--text-secondary)', fontSize: 11.5 }}>
+                                  {' '}/ Sent {m.allocated_out ?? 0} / Used {m.consumed}
+                                </span>
+                              </td>
+                              <td>{m.keys_generated}</td>
+                              <td>
+                                <div style={{ fontSize: 12, fontWeight: 600 }}>
+                                  {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Rate unset'}
+                                </div>
+                                {m.billing && m.billing.due_amount > 0 ? (
+                                  <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700, marginTop: 2 }}>
+                                    Due: ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
+                                  </div>
+                                ) : (
+                                  <div style={{ fontSize: 11.5, color: '#6ee7b7', marginTop: 2 }}>
+                                    {m.billing?.wallet_credit_remaining ? `Credit: ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}` : 'No dues'}
+                                  </div>
+                                )}
+                                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                  Paid ₹{((m.billing?.initial_balance ?? 0) + (m.billing?.total_paid ?? 0)).toLocaleString('en-IN')} • {m.billing?.billable_keys_used ?? 0}k used
+                                </div>
+                              </td>
+                              <td>
+                                <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Blocked'}</span>
+                                {!m.is_active && m.blocked_reason && (
+                                  <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 210 }}>{m.blocked_reason}</div>
+                                )}
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                  {m.role === 'admin' && (
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setInspectedAdminId(m.id)}>
+                                      Inspect Branch
+                                    </button>
+                                  )}
+                                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
+                                    <Wallet size={12} /> Rate / Mark Paid
+                                  </button>
+                                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
+                                    <Sliders size={12} /> Send Keys
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => {
+                                      setNotice(null);
+                                      setPasswordTarget(m);
+                                    }}
+                                  >
+                                    <KeyRound size={12} /> Reset Password
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
+                                    onClick={() => handleBlockOrUnblock(m)}
+                                  >
+                                    {m.is_active ? 'Block' : 'Unblock'}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
         );
       })()}

@@ -1,24 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   BarChart3,
   GitBranch,
   Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
+  Search,
   Sliders,
   UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { fetchAccessibleLicenses, fetchBranchAnalytics, fetchKeyLogs, toggleUserActive } from '../lib/api';
+import { fetchAccessibleLicenses, fetchBranchAnalytics, toggleUserActive } from '../lib/api';
 import {
   formatUsername,
+  getUplineChainInfo,
   type AppRole,
   type BranchAnalytics,
   CHILD_ROLE_MAP,
-  type KeyLog,
   type LicenseKey,
   type MemberBreakdown,
   ROLE_LABEL_MAP,
@@ -32,6 +32,9 @@ import { BlockUserModal } from '../components/BlockUserModal';
 import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
+import { CustomersEndUsersTable } from '../components/CustomersEndUsersTable';
+
+type BranchTierTab = 'master' | 'super_seller' | 'seller' | 'customers';
 
 export function BranchDashboardView({
   role,
@@ -46,10 +49,14 @@ export function BranchDashboardView({
 }) {
   const { profile } = useAuth();
   const childRole = CHILD_ROLE_MAP[role];
+  const defaultTierTab: BranchTierTab =
+    role === 'admin' ? 'master' : role === 'master' ? 'super_seller' : 'seller';
   const [activeTab, setActiveTab] = useState('overview');
+  const [tierTab, setTierTab] = useState<BranchTierTab>(defaultTierTab);
+  const [overviewSearch, setOverviewSearch] = useState('');
+  const [tierSearch, setTierSearch] = useState('');
   const [analytics, setAnalytics] = useState<BranchAnalytics | null>(null);
   const [licenses, setLicenses] = useState<LicenseKey[]>([]);
-  const [logs, setLogs] = useState<KeyLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -64,14 +71,12 @@ export function BranchDashboardView({
     setLoading(true);
     setError(null);
     try {
-      const [branchData, licList, logList] = await Promise.all([
+      const [branchData, licList] = await Promise.all([
         fetchBranchAnalytics(),
         fetchAccessibleLicenses(),
-        fetchKeyLogs(),
       ]);
       setAnalytics(branchData);
       setLicenses(licList);
-      setLogs(logList);
     } catch (err) {
       setError((err as Error).message || 'Failed to load branch dashboard.');
     } finally {
@@ -84,17 +89,51 @@ export function BranchDashboardView({
   }, [loadData]);
 
   const members = analytics?.member_breakdown ?? [];
+  const memberMap = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const directChildren = members.filter((m) => m.parent_id === profile?.id);
+  const masters = members.filter((m) => m.role === 'master');
+  const superSellers = members.filter((m) => m.role === 'super_seller');
+  const sellers = members.filter((m) => m.role === 'seller');
   const availableQuota = analytics?.quota?.available ?? 0;
+
+  const filteredDirectChildren = useMemo(() => {
+    const q = overviewSearch.trim().toLowerCase();
+    if (!q) return directChildren;
+    return directChildren.filter(
+      (m) =>
+        formatUsername(m.email).toLowerCase().includes(q) ||
+        m.full_name.toLowerCase().includes(q),
+    );
+  }, [directChildren, overviewSearch]);
+
+  const tierList = useMemo(() => {
+    const base =
+      tierTab === 'master'
+        ? masters
+        : tierTab === 'super_seller'
+          ? superSellers
+          : tierTab === 'seller'
+            ? sellers
+            : [];
+    const q = tierSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((m) => {
+      const chain = getUplineChainInfo(m, memberMap);
+      return (
+        formatUsername(m.email).toLowerCase().includes(q) ||
+        m.full_name.toLowerCase().includes(q) ||
+        chain.parentLabel.toLowerCase().includes(q)
+      );
+    });
+  }, [tierTab, tierSearch, masters, superSellers, sellers, memberMap]);
 
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
-    { id: 'users', label: childPluralLabel, icon: <Users size={16} /> },
+    { id: 'users', label: `${childPluralLabel} & Tiers`, icon: <Users size={16} /> },
     { id: 'tree', label: 'Downline Tree', icon: <GitBranch size={16} /> },
     { id: 'licenses', label: 'Licenses & Keys', icon: <KeyRound size={16} /> },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
     { id: 'performance', label: 'Branch Performance', icon: <BarChart3 size={16} /> },
-    { id: 'activity', label: 'Recent Activity', icon: <Activity size={16} /> },
   ];
 
   const handleToggleUser = async (member: MemberBreakdown) => {
@@ -203,13 +242,27 @@ export function BranchDashboardView({
           </div>
 
           <section className="glass-card" style={{ padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Direct {childPluralLabel} Summary</h2>
-              {childRole && (
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
-                  <UserPlus size={14} /> Create {ROLE_LABEL_MAP[childRole]}
-                </button>
-              )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+                Direct {childPluralLabel} Summary ({filteredDirectChildren.length} / {directChildren.length})
+              </h2>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <div style={{ position: 'relative', minWidth: 220 }}>
+                  <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    className="input-field"
+                    style={{ paddingLeft: 30, paddingTop: 6, paddingBottom: 6 }}
+                    placeholder={`Search ${childPluralLabel.toLowerCase()}…`}
+                    value={overviewSearch}
+                    onChange={(e) => setOverviewSearch(e.target.value)}
+                  />
+                </div>
+                {childRole && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
+                    <UserPlus size={14} /> Create {ROLE_LABEL_MAP[childRole]}
+                  </button>
+                )}
+              </div>
             </div>
             {notice && (
             <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
@@ -231,14 +284,14 @@ export function BranchDashboardView({
                   </tr>
                 </thead>
                 <tbody>
-                  {directChildren.length === 0 ? (
+                  {filteredDirectChildren.length === 0 ? (
                     <tr>
                       <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
-                        No {childPluralLabel.toLowerCase()} created yet.
+                        No {childPluralLabel.toLowerCase()} match your search.
                       </td>
                     </tr>
                   ) : (
-                    directChildren.map((m) => (
+                    filteredDirectChildren.map((m) => (
                       <tr key={m.id}>
                         <td>
                           <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
@@ -291,10 +344,10 @@ export function BranchDashboardView({
       )}
 
       {activeTab === 'users' && (
-        <section className="glass-card" style={{ padding: 18 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <section className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{childPluralLabel} Management & Quota Allocation</h2>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>{childPluralLabel}, Downlines &amp; Customers (1:1 Separated)</h2>
               <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                 Your available quota pool to allocate: <strong style={{ color: 'var(--cyan)' }}>{availableQuota}</strong>
               </p>
@@ -306,107 +359,180 @@ export function BranchDashboardView({
             )}
           </div>
 
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid var(--border-glass)', paddingBottom: 10 }}>
+            {role === 'admin' && (
+              <button
+                type="button"
+                className={`btn btn-sm ${tierTab === 'master' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setTierTab('master');
+                  setTierSearch('');
+                }}
+              >
+                Masters ({masters.length})
+              </button>
+            )}
+            {(role === 'admin' || role === 'master') && (
+              <button
+                type="button"
+                className={`btn btn-sm ${tierTab === 'super_seller' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setTierTab('super_seller');
+                  setTierSearch('');
+                }}
+              >
+                Super Sellers ({superSellers.length})
+              </button>
+            )}
+            <button
+              type="button"
+              className={`btn btn-sm ${tierTab === 'seller' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => {
+                setTierTab('seller');
+                setTierSearch('');
+              }}
+            >
+              Sellers ({sellers.length})
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tierTab === 'customers' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setTierTab('customers')}
+            >
+              Customers / End-Users ({licenses.length})
+            </button>
+          </div>
+
           {notice && (
-            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
+            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10 }}>
               {notice}
             </div>
           )}
 
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Role</th>
-                  <th>Quota Limit</th>
-                  <th>Used</th>
-                  <th>Available</th>
-                  <th>Rate &amp; Dues (₹)</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members
-                  .filter((m) => m.id !== profile?.id)
-                  .map((m) => {
-                    const isOwnerBlocked = !m.is_active && m.blocked_by_role === 'owner';
-                    return (
-                      <tr key={m.id}>
-                        <td>
-                          <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
-                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{formatUsername(m.email)}</div>
-                        </td>
-                        <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
-                        <td>{m.quota_limit}</td>
-                        <td>{m.consumed}{typeof m.allocated_out === 'number' && m.allocated_out > 0 ? ` (Sent ${m.allocated_out})` : ''}</td>
-                        <td style={{ color: 'var(--cyan)', fontWeight: 700 }}>{m.available_quota}</td>
-                        <td>
-                          <div style={{ fontSize: 12, fontWeight: 600 }}>
-                            {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Unset'}
-                          </div>
-                          {m.billing && m.billing.due_amount > 0 ? (
-                            <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700 }}>
-                              Due ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
-                            </div>
-                          ) : (
-                            <div style={{ fontSize: 11.5, color: '#6ee7b7' }}>
-                              {m.billing?.wallet_credit_remaining
-                                ? `Credit ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}`
-                                : 'Settled'}
-                            </div>
-                          )}
-                          <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
-                            Paid ₹{((m.billing?.initial_balance ?? 0) + (m.billing?.total_paid ?? 0)).toLocaleString('en-IN')}
-                          </div>
-                        </td>
-                        <td>
-                          <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>
-                            {m.is_active ? 'Active' : 'Blocked'}
-                          </span>
-                          {!m.is_active && m.blocked_reason && (
-                            <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 200 }}>
-                              {m.blocked_reason}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
-                              <Wallet size={12} /> Rate / Mark Paid
-                            </button>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
-                              <Sliders size={12} /> Send Keys
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                setNotice(null);
-                                setPasswordTarget(m);
-                              }}
-                            >
-                              <KeyRound size={12} /> Reset Password
-                            </button>
-                            {isOwnerBlocked && role !== 'owner' ? (
-                              <span className="pill pill-danger">Blocked by Owner</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
-                                onClick={() => void handleToggleUser(m)}
-                              >
-                                {m.is_active ? 'Block' : 'Unblock'}
-                              </button>
-                            )}
-                          </div>
+          {tierTab === 'customers' ? (
+            <CustomersEndUsersTable title="Customers / End-Users in Your Branch" licenses={licenses} members={members} />
+          ) : (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+                  {ROLE_LABEL_MAP[tierTab]}s ({tierList.length})
+                </div>
+                <div style={{ position: 'relative', minWidth: 250 }}>
+                  <Search size={14} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    className="input-field"
+                    style={{ paddingLeft: 32, paddingTop: 7, paddingBottom: 7 }}
+                    placeholder={`Search ${ROLE_LABEL_MAP[tierTab].toLowerCase()}s by name, username, parent…`}
+                    value={tierSearch}
+                    onChange={(e) => setTierSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Parent</th>
+                      <th>Quota Limit</th>
+                      <th>Used</th>
+                      <th>Available</th>
+                      <th>Rate &amp; Dues (₹)</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tierList.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                          No {ROLE_LABEL_MAP[tierTab].toLowerCase()} accounts match your search.
                         </td>
                       </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
+                    ) : (
+                      tierList.map((m) => {
+                        const isOwnerBlocked = !m.is_active && m.blocked_by_role === 'owner';
+                        const chain = getUplineChainInfo(m, memberMap);
+                        return (
+                          <tr key={m.id}>
+                            <td>
+                              <div style={{ fontWeight: 700 }}>{m.full_name || formatUsername(m.email)}</div>
+                              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>@{formatUsername(m.email)}</div>
+                            </td>
+                            <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>@{chain.parentLabel}</td>
+                            <td>{m.quota_limit}</td>
+                            <td>{m.consumed}{typeof m.allocated_out === 'number' && m.allocated_out > 0 ? ` (Sent ${m.allocated_out})` : ''}</td>
+                            <td style={{ color: 'var(--cyan)', fontWeight: 700 }}>{m.available_quota}</td>
+                            <td>
+                              <div style={{ fontSize: 12, fontWeight: 600 }}>
+                                {m.billing?.rate_per_key ? `₹${m.billing.rate_per_key}/key` : 'Unset'}
+                              </div>
+                              {m.billing && m.billing.due_amount > 0 ? (
+                                <div style={{ fontSize: 11.5, color: '#fca5a5', fontWeight: 700 }}>
+                                  Due ₹{m.billing.due_amount.toLocaleString('en-IN')} ({m.billing.due_keys}k)
+                                </div>
+                              ) : (
+                                <div style={{ fontSize: 11.5, color: '#6ee7b7' }}>
+                                  {m.billing?.wallet_credit_remaining
+                                    ? `Credit ₹${m.billing.wallet_credit_remaining.toLocaleString('en-IN')}`
+                                    : 'Settled'}
+                                </div>
+                              )}
+                              <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                                Paid ₹{((m.billing?.initial_balance ?? 0) + (m.billing?.total_paid ?? 0)).toLocaleString('en-IN')}
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>
+                                {m.is_active ? 'Active' : 'Blocked'}
+                              </span>
+                              {!m.is_active && m.blocked_reason && (
+                                <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 200 }}>
+                                  {m.blocked_reason}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
+                                  <Wallet size={12} /> Rate / Mark Paid
+                                </button>
+                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuotaTarget(m)}>
+                                  <Sliders size={12} /> Send Keys
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => {
+                                    setNotice(null);
+                                    setPasswordTarget(m);
+                                  }}
+                                >
+                                  <KeyRound size={12} /> Reset Password
+                                </button>
+                                {isOwnerBlocked && role !== 'owner' ? (
+                                  <span className="pill pill-danger">Blocked by Owner</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
+                                    onClick={() => void handleToggleUser(m)}
+                                  >
+                                    {m.is_active ? 'Block' : 'Unblock'}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       )}
 
@@ -468,75 +594,6 @@ export function BranchDashboardView({
                     <td style={{ color: 'var(--ok)', fontWeight: 700 }}>{m.active_keys}</td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {activeTab === 'activity' && (
-        <section className="glass-card" style={{ padding: 18 }}>
-          <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Recent Branch Key Activity</h2>
-          {notice && (
-            <div className="pill pill-ok" style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 12 }}>
-              {notice}
-            </div>
-          )}
-
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Actor</th>
-                  <th>Key</th>
-                  <th>Device</th>
-                  <th>Details</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(analytics?.recent_activity?.length ? analytics.recent_activity : null) ? (
-                  analytics!.recent_activity!.map((a) => (
-                    <tr key={a.id}>
-                      <td><span className="pill pill-cyan">{a.event_type}</span></td>
-                      <td>
-                        <div>{formatUsername(a.actor_email) || 'System'}</div>
-                        {a.actor_role && (
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{ROLE_LABEL_MAP[a.actor_role]}</div>
-                        )}
-                      </td>
-                      <td>
-                        {a.key_name && <div style={{ fontWeight: 700, color: 'var(--cyan)' }}>{a.key_name}</div>}
-                        <div className="mono" style={{ fontSize: 11.5 }}>{a.key_prefix || '—'}</div>
-                      </td>
-                      <td>{a.device_name || '—'}</td>
-                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                        {JSON.stringify(a.details)}
-                      </td>
-                      <td style={{ fontSize: 12 }}>{new Date(a.created_at).toLocaleString()}</td>
-                    </tr>
-                  ))
-                ) : logs.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
-                      No recent key logs in your branch.
-                    </td>
-                  </tr>
-                ) : (
-                  logs.map((l) => (
-                    <tr key={l.id}>
-                      <td><span className="pill pill-cyan">{l.event_type}</span></td>
-                      <td>—</td>
-                      <td>—</td>
-                      <td>{l.device_name || '—'}</td>
-                      <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                        {JSON.stringify(l.details)}
-                      </td>
-                      <td style={{ fontSize: 12 }}>{new Date(l.created_at).toLocaleString()}</td>
-                    </tr>
-                  ))
-                )}
               </tbody>
             </table>
           </div>

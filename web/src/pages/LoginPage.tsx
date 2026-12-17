@@ -6,7 +6,6 @@ import { getRememberPreference, setRememberPreference, supabase } from '../lib/s
 import { fetchPortalInstallerLinks } from '../lib/api';
 import { type InstallerLinks, ROLE_ROUTE_MAP, usernameToAuthEmail } from '../lib/types';
 import { BrandLogo } from '../components/BrandLogo';
-import { SoftwareDownloadSection } from '../components/SoftwareDownloadSection';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -254,8 +253,6 @@ export function LoginPage() {
           </div>
         </div>
       </main>
-
-      <SoftwareDownloadSection />
     </div>
   );
 }

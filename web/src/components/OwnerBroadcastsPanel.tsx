@@ -41,9 +41,10 @@ export function OwnerBroadcastsPanel({
   const [broadcastRateNotice, setBroadcastRateNotice] = useState(true);
   const [savingRates, setSavingRates] = useState(false);
 
-  // Demo keys toggle + duration + 30-day cap + support links
+  // Demo keys toggle + duration + Monthly (30d) extension control + support links
   const [demoEnabled, setDemoEnabled] = useState(true);
   const [demoDays, setDemoDays] = useState(2);
+  const [allowExtendedDuration, setAllowExtendedDuration] = useState(false);
   const [maxDownlineDays, setMaxDownlineDays] = useState(30);
   const [savingRules, setSavingRules] = useState(false);
   const [telegramUrl, setTelegramUrl] = useState('');
@@ -81,9 +82,15 @@ export function OwnerBroadcastsPanel({
       setUserRates(ur);
       setNotifications(n);
       const getVal = (k: string) => cfg.find((s) => s.key === k)?.value;
+      const extEnabled = Boolean(getVal('allow_extended_duration'));
       setDemoEnabled(Boolean(getVal('demo_keys_enabled')));
       setDemoDays(Math.min(30, Math.max(1, Number(getVal('demo_key_duration_days') ?? 2) || 2)));
-      setMaxDownlineDays(Math.min(30, Math.max(1, Number(getVal('max_downline_duration_days') ?? 30) || 30)));
+      setAllowExtendedDuration(extEnabled);
+      setMaxDownlineDays(
+        extEnabled
+          ? Math.min(3650, Math.max(1, Number(getVal('max_downline_duration_days') ?? 30) || 30))
+          : 30,
+      );
       setTelegramUrl(String(getVal('support_telegram_url') ?? ''));
       setWhatsappUrl(String(getVal('support_whatsapp_url') ?? ''));
     } catch (err) {
@@ -169,16 +176,23 @@ export function OwnerBroadcastsPanel({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const cappedMax = Math.min(30, Math.max(1, Number(maxDownlineDays) || 30));
+      const cappedMax = allowExtendedDuration
+        ? Math.min(3650, Math.max(1, Number(maxDownlineDays) || 30))
+        : 30;
       const cappedDemo = Math.min(30, Math.max(1, Number(demoDays) || 2));
       await Promise.all([
         updateSystemSetting('demo_keys_enabled', demoEnabled),
         updateSystemSetting('demo_key_duration_days', cappedDemo),
+        updateSystemSetting('allow_extended_duration', allowExtendedDuration),
         updateSystemSetting('max_downline_duration_days', cappedMax),
       ]);
       setDemoDays(cappedDemo);
       setMaxDownlineDays(cappedMax);
-      setStatusMsg(`Demo keys ${demoEnabled ? 'ENABLED' : 'DISABLED'} (${cappedDemo}d, 10 serial batch) & non-Owner cap set to ${cappedMax} days.`);
+      setStatusMsg(
+        `Demo keys ${demoEnabled ? 'ENABLED' : 'DISABLED'} (${cappedDemo}d batch) • Downline max duration: ${
+          allowExtendedDuration ? `${cappedMax} days (Owner extended)` : '30 days (Monthly default)'
+        }.`,
+      );
       await Promise.all([loadPanel(), onChanged()]);
     } catch (err) {
       setErrorMsg((err as Error).message);
@@ -444,6 +458,18 @@ export function OwnerBroadcastsPanel({
               <input type="checkbox" checked={demoEnabled} onChange={(e) => setDemoEnabled(e.target.checked)} />
               Enable Demo Keys Generator (10 Serial Batch) across roles
             </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={allowExtendedDuration}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setAllowExtendedDuration(next);
+                  if (!next) setMaxDownlineDays(30);
+                }}
+              />
+              Allow Downline Extension Beyond 1 Month (Default: 30d Monthly Only)
+            </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
@@ -460,15 +486,16 @@ export function OwnerBroadcastsPanel({
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                  Downline Max Cap (1–30 Days)
+                  Downline Max Cap ({allowExtendedDuration ? '1–3650 Days' : 'Locked to 30d Monthly'})
                 </label>
                 <input
                   className="input-field"
                   type="number"
                   min={1}
-                  max={30}
-                  value={maxDownlineDays}
-                  onChange={(e) => setMaxDownlineDays(Math.min(30, Number(e.target.value) || 30))}
+                  max={allowExtendedDuration ? 3650 : 30}
+                  disabled={!allowExtendedDuration}
+                  value={allowExtendedDuration ? maxDownlineDays : 30}
+                  onChange={(e) => setMaxDownlineDays(Math.min(3650, Math.max(1, Number(e.target.value) || 30)))}
                 />
               </div>
             </div>

@@ -548,8 +548,11 @@ export async function fetchQuotaLogs() {
 export async function fetchPortalRulesConfig(): Promise<PortalRulesConfig> {
   const rows = await fetchSystemSettings();
   const findVal = (k: string) => rows.find((r) => r.key === k)?.value;
+  const allowExtendedDuration = Boolean(findVal('allow_extended_duration'));
+  const rawMax = Math.max(1, Number(findVal('max_downline_duration_days') ?? 30) || 30);
   return {
-    maxDownlineDurationDays: Math.min(30, Math.max(1, Number(findVal('max_downline_duration_days') ?? 30) || 30)),
+    allowExtendedDuration,
+    maxDownlineDurationDays: allowExtendedDuration ? Math.min(3650, rawMax) : Math.min(30, rawMax),
     demoKeysEnabled: Boolean(findVal('demo_keys_enabled')),
     demoKeyDurationDays: Math.min(30, Math.max(1, Number(findVal('demo_key_duration_days') ?? 2) || 2)),
     allowSellerDeviceReset: Boolean(findVal('allow_seller_device_reset')),

@@ -85,6 +85,7 @@ export function LicenseManagementPanel({
   allowSellerDirectReset?: boolean;
 }) {
   const [rules, setRules] = useState<PortalRulesConfig>({
+    allowExtendedDuration: false,
     maxDownlineDurationDays: 30,
     demoKeysEnabled: false,
     demoKeyDurationDays: 2,
@@ -360,7 +361,10 @@ export function LicenseManagementPanel({
               Generate New License Key
             </h2>
             <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Enter a custom license key of your choice (or leave blank for random) • Max allowed duration: <strong>{maxAllowedDays} days</strong> • Available quota: <strong style={{ color: 'var(--cyan)' }}>{availableQuota}</strong>
+              Default: <strong>Monthly / 1 Month (30 Days)</strong> • Max allowed:{' '}
+              <strong>{maxAllowedDays} days</strong>
+              {role !== 'owner' && !rules.allowExtendedDuration ? ' (Owner extension required for > 30d)' : ''} • Available quota:{' '}
+              <strong style={{ color: 'var(--cyan)' }}>{availableQuota}</strong>
             </p>
           </div>
         </div>
@@ -412,17 +416,43 @@ export function LicenseManagementPanel({
 
           <div>
             <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
-              Duration (1–{maxAllowedDays} Days)
+              Duration — Default Monthly (1–{maxAllowedDays}d)
             </label>
-            <input
-              className="input-field"
-              type="number"
-              min={1}
-              max={maxAllowedDays}
-              required
-              value={durationDays}
-              onChange={(e) => setDurationDays(Math.min(maxAllowedDays, Math.max(1, Number(e.target.value) || 1)))}
-            />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <select
+                className="input-field"
+                aria-label="Duration preset"
+                value={[1, 7, 15, 30, 60, 90, 180, 365].includes(durationDays) ? String(durationDays) : 'custom'}
+                onChange={(e) => {
+                  if (e.target.value !== 'custom') {
+                    setDurationDays(Math.min(maxAllowedDays, Number(e.target.value)));
+                  }
+                }}
+              >
+                <option value="30">1 Month (30 Days — Default)</option>
+                <option value="1">1 Day</option>
+                <option value="7">7 Days</option>
+                <option value="15">15 Days</option>
+                {maxAllowedDays >= 60 && <option value="60">2 Months (60 Days)</option>}
+                {maxAllowedDays >= 90 && <option value="90">3 Months (90 Days)</option>}
+                {maxAllowedDays >= 180 && <option value="180">6 Months (180 Days)</option>}
+                {maxAllowedDays >= 365 && <option value="365">1 Year (365 Days)</option>}
+                {![1, 7, 15, 30, 60, 90, 180, 365].includes(durationDays) && (
+                  <option value="custom">Custom ({durationDays}d)</option>
+                )}
+              </select>
+              <input
+                className="input-field"
+                style={{ width: 78 }}
+                type="number"
+                aria-label="Duration in days"
+                min={1}
+                max={maxAllowedDays}
+                required
+                value={durationDays}
+                onChange={(e) => setDurationDays(Math.min(maxAllowedDays, Math.max(1, Number(e.target.value) || 1)))}
+              />
+            </div>
           </div>
 
           <div>
@@ -975,13 +1005,15 @@ export function LicenseManagementPanel({
                               <Trash2 size={12} /> Delete
                             </button>
                           )}
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setLogsLic(lic)}
-                          >
-                            <History size={12} /> Logs
-                          </button>
+                          {role === 'owner' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setLogsLic(lic)}
+                            >
+                              <History size={12} /> Logs
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1001,7 +1033,7 @@ export function LicenseManagementPanel({
       </section>
 
       {evidenceLic && <EvidenceModal license={evidenceLic} onClose={() => setEvidenceLic(null)} />}
-      {logsLic && <KeyLogsModal license={logsLic} onClose={() => setLogsLic(null)} />}
+      {role === 'owner' && logsLic && <KeyLogsModal license={logsLic} onClose={() => setLogsLic(null)} />}
       {blockModal && (
         <ReasonModal
           title={blockModal.mode === 'bulk' ? `Block ${blockModal.ids.length} Selected Key(s)` : 'Block License Key'}

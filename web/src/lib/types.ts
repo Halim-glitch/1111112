@@ -207,6 +207,7 @@ export interface UserPaymentRate {
 }
 
 export interface PortalRulesConfig {
+  allowExtendedDuration: boolean;
   maxDownlineDurationDays: number;
   demoKeysEnabled: boolean;
   demoKeyDurationDays: number;
@@ -317,4 +318,52 @@ export function formatUsername(emailOrUsername: string | null | undefined): stri
   const val = String(emailOrUsername ?? '').trim();
   if (!val) return '';
   return val.replace(/@humerapro\.local$/i, '');
+}
+
+/**
+ * Returns the strict 1:1 Set of member IDs in rootId's subtree (inclusive).
+ */
+export function getSubtreeMemberIds(rootId: string, members: MemberBreakdown[]): Set<string> {
+  const byParent = new Map<string, string[]>();
+  for (const m of members) {
+    if (!m.parent_id) continue;
+    const arr = byParent.get(m.parent_id) ?? [];
+    arr.push(m.id);
+    byParent.set(m.parent_id, arr);
+  }
+  const visited = new Set<string>([rootId]);
+  const queue: string[] = [rootId];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const childId of byParent.get(cur) ?? []) {
+      if (!visited.has(childId)) {
+        visited.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return visited;
+}
+
+/**
+ * Resolves immediate parent and root Admin labels cleanly for any member.
+ */
+export function getUplineChainInfo(
+  member: MemberBreakdown,
+  memberMap: Map<string, MemberBreakdown>,
+): { parentLabel: string; adminLabel: string; adminId: string | null } {
+  const parent = member.parent_id ? memberMap.get(member.parent_id) : undefined;
+  const parentLabel = parent ? formatUsername(parent.email) : '—';
+  let adminLabel = '—';
+  let adminId: string | null = null;
+  let cur: MemberBreakdown | undefined = member;
+  for (let i = 0; i < 8 && cur; i++) {
+    if (cur.role === 'admin') {
+      adminLabel = formatUsername(cur.email);
+      adminId = cur.id;
+      break;
+    }
+    cur = cur.parent_id ? memberMap.get(cur.parent_id) : undefined;
+  }
+  return { parentLabel, adminLabel, adminId };
 }

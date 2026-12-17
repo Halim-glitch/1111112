@@ -44,6 +44,10 @@ Deno.serve(async (req: Request) => {
   if (!callerProfile.is_active) {
     return jsonResponse(req, { ok: false, error: 'Caller account is disabled' }, 403);
   }
+  const { data: activeOk } = await userClient.rpc('current_user_is_active');
+  if (activeOk !== true) {
+    return jsonResponse(req, { ok: false, error: 'Caller branch is blocked or inactive' }, 403);
+  }
 
   const derivedChildRole = CHILD_ROLE_MAP[String(callerProfile.role)];
   if (!derivedChildRole) {
@@ -92,8 +96,11 @@ Deno.serve(async (req: Request) => {
       400,
     );
   }
-  if (initialQuota < 0) {
-    return jsonResponse(req, { ok: false, error: 'Initial quota cannot be negative.' }, 400);
+  if (initialQuota < 0 || initialQuota > 10000000) {
+    return jsonResponse(req, { ok: false, error: 'Initial quota must be between 0 and 10,000,000.' }, 400);
+  }
+  if (initialBalance > 100000000 || (ratePerKey !== null && ratePerKey > 10000000)) {
+    return jsonResponse(req, { ok: false, error: 'Initial balance or rate exceeds maximum allowed limit.' }, 400);
   }
 
   const effectiveQuota =

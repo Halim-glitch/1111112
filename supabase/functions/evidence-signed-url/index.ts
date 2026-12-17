@@ -40,6 +40,10 @@ Deno.serve(async (req: Request) => {
   if (userErr || !authData?.user) {
     return jsonResponse(req, { ok: false, error: 'Invalid or expired token' }, 401);
   }
+  const { data: activeOk } = await userClient.rpc('current_user_is_active');
+  if (activeOk !== true) {
+    return jsonResponse(req, { ok: false, error: 'Account or upline branch is blocked' }, 403);
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -157,7 +161,9 @@ Deno.serve(async (req: Request) => {
   if (action === 'upload') {
     const fileName = String(body.fileName ?? 'evidence.png')
       .replace(/[^a-zA-Z0-9._-]/g, '_')
-      .slice(0, 120);
+      .replace(/\.\.+/g, '_')
+      .replace(/^\.+/, '')
+      .slice(0, 120) || 'evidence.png';
     const contentType = String(body.contentType ?? '');
     const fileSize = Number(body.fileSize ?? 0);
     const captureType = String(body.captureType ?? 'verification_screenshot');
