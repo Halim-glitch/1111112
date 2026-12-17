@@ -1727,10 +1727,24 @@ async function startRun() {
 function startClock() {
   const clock = document.getElementById('timerClock');
   const toolbarClock = document.getElementById('toolbarClock');
+  const toolbarDate = document.getElementById('toolbarDate');
   const tick = () => {
-    const t = new Date().toLocaleTimeString('en-GB', { hour12: false });
-    if (clock) clock.textContent = t;
-    if (toolbarClock) toolbarClock.textContent = t;
+    const now = new Date();
+    const t24 = now.toLocaleTimeString('en-GB', { hour12: false });
+    const t12 = now.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    });
+    const dStr = now.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    if (clock) clock.textContent = t24;
+    if (toolbarClock) toolbarClock.textContent = t12;
+    if (toolbarDate) toolbarDate.textContent = dStr;
   };
   tick();
   setInterval(tick, 1000);
@@ -2038,6 +2052,7 @@ document.addEventListener('DOMContentLoaded', () => {
   wireTicketNameAutoUpdate();
   startClock();
   if (SHELL.view === 'toolbar') {
+    document.documentElement.classList.add('view-toolbar-html');
     document.body.classList.add('view-toolbar');
     wireToolbarMenus();
     document.addEventListener('pointerdown', (e) => {
@@ -2047,6 +2062,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!openMenu) return;
       if (openMenu.contains(e.target)) return;
       closeToolbarMenus();
+    });
+    window.addEventListener('blur', () => {
+      closeToolbarMenus();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeToolbarMenus();
     });
   } else if (SHELL.view === 'modal') {
     document.body.classList.add('view-modal');

@@ -104,7 +104,10 @@ function setRunning(on) {
     document.body.classList.remove('is-success');
     restoreCredIdLabel();
     const statusBar = document.getElementById('statusBar');
-    if (statusBar) statusBar.classList.remove('is-success-status');
+    if (statusBar) {
+      statusBar.classList.remove('is-success-status');
+      statusBar.classList.remove('is-error-status');
+    }
   }
   // Success pe metrics mat wipe karo (STAR-style clock row rehti hai)
   if (!running && !document.body.classList.contains('is-success')) {
@@ -126,8 +129,19 @@ function clearSuccessUi() {
   if (statusBar) {
     statusBar.classList.remove('is-success-status');
     statusBar.classList.remove('is-final-hit');
+    statusBar.classList.remove('is-error-status');
   }
   unfreezeRunClock();
+}
+
+function isErrorPanelStatus(text) {
+  const t = String(text || '').trim();
+  if (!t || /^Ready/i.test(t) || /^PROCEEDING/i.test(t) || /^LAUNCHING/i.test(t) || /^RUNNING/i.test(t) || /^APP LOGIN OK/i.test(t)) {
+    return false;
+  }
+  return /\b(error|failed|fail|unable|invalid|timeout|denied|rejected|blocked|not available|expired|revoked|paused|browser closed|pt fare high|select id|max \d+ pairs|another pair)\b/i.test(
+    t
+  );
 }
 
 function isFinalHitStatus(text) {
@@ -165,6 +179,15 @@ function trophySvgHtml() {
   );
 }
 
+function isSuccessPanelStatus(text) {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  return (
+    /^(?:Success By\s+(?:HUMERA(?:\s+TRAVELS)?|OCEAN)|HUMERA TRAVELS)\b/i.test(t) ||
+    /^(?:BOOKED!?\s*PNR|Done PNR|SUCCESS!?\s*PNR)/i.test(t)
+  );
+}
+
 /** Success bar: trophy + white head + gold masked PNR */
 function renderSuccessStatus(text) {
   const statusBar = document.getElementById('statusBar');
@@ -172,17 +195,23 @@ function renderSuccessStatus(text) {
   setFinalHitAnimation(false);
   const t = String(text || '').trim();
   const m =
-    t.match(/^(Success By HUMERA TRAVELS\s+\S+)\s*[·\-–—]\s*PNR\s+(\d{3,})/i) ||
-    t.match(/^(Success By HUMERA TRAVELS.+?)\s+PNR\s+(\d{3,})/i);
+    t.match(/^(Success By (?:HUMERA(?:\s+TRAVELS)?|OCEAN)\s+\S+)\s*[·\-–—]\s*PNR\s+(\d{3,})/i) ||
+    t.match(/^(Success By (?:HUMERA(?:\s+TRAVELS)?|OCEAN).+?)\s+PNR\s+(\d{3,})/i);
   let head = t;
   let pnrMasked = '';
   if (m) {
     head = m[1].trim();
     pnrMasked = maskPnrDigits(m[2]);
   } else {
-    const pnrOnly = t.match(/PNR\s+(\d{3,})/i);
-    if (pnrOnly) pnrMasked = maskPnrDigits(pnrOnly[1]);
+    const pnrOnly = t.match(/\bPNR[=:\s]+(\d{3,})/i);
+    if (pnrOnly) {
+      pnrMasked = maskPnrDigits(pnrOnly[1]);
+      head =
+        t.replace(/\s*[·\-–—]?\s*\bPNR[=:\s]+\d{3,}.*$/i, '').trim() ||
+        'Success By HUMERA';
+    }
   }
+  statusBar.classList.remove('is-error-status');
   statusBar.classList.add('is-success-status');
   statusBar.innerHTML =
     `<span class="status-trophy">${trophySvgHtml()}</span>` +
@@ -242,7 +271,7 @@ function isTerminalRunStatus(text) {
   if (/\(\d+\)\s*\((?:Akamai|high-load|510|Client IP)/i.test(t)) return false;
 
   if (/^SCRIPT END/i.test(t)) return true;
-  if (/^HUMERA TRAVELS/i.test(t)) return true;
+  if (isSuccessPanelStatus(t)) return true;
   if (/^NOT AVAILABLE$/i.test(t) || /^REGRET$/i.test(t)) return true;
   if (/^No seats available/i.test(t) || /^Seat not open/i.test(t)) return true;
   if (/RAC · No seat|WL · No seat/i.test(t)) return true;
@@ -409,7 +438,7 @@ function applyInit(data) {
 
   fillIpSelect(data.proxies || [], j, true);
   setPanelMethod(j.options?.panelMethod || 'api');
-  if (!running) {
+  if (!running && !document.body.classList.contains('is-success')) {
     setRunning(false);
     setPanelStatus('Ready · STANDBY');
   }
@@ -462,6 +491,7 @@ function setPanelStatus(message) {
       if (statusBar) {
         statusBar.classList.remove('is-success-status');
         setFinalHitAnimation(false);
+        statusBar.classList.add('is-error-status');
         statusBar.textContent = 'browser closed';
       }
       if (running) {
@@ -492,7 +522,7 @@ function setPanelStatus(message) {
   ingestStatusMetrics(text);
   if (metricsOnly) return;
   const statusBar = document.getElementById('statusBar');
-  if (/^HUMERA TRAVELS/i.test(text)) {
+  if (isSuccessPanelStatus(text)) {
     hidePtFareProceed();
     markSuccessUi();
     renderSuccessStatus(text);
@@ -501,6 +531,7 @@ function setPanelStatus(message) {
   if (statusBar) {
     statusBar.classList.remove('is-success-status');
     setFinalHitAnimation(isFinalHitStatus(text));
+    statusBar.classList.toggle('is-error-status', isErrorPanelStatus(text));
     statusBar.textContent = text;
   }
   if (running && isTerminalRunStatus(text)) {
@@ -582,7 +613,7 @@ async function launch(engineKey) {
   if (result?.ok) {
     if (result.pnr) {
       const msg = String(result.run?.statusMessage || '').trim();
-      if (/^HUMERA TRAVELS/i.test(msg)) {
+      if (isSuccessPanelStatus(msg)) {
         setPanelStatus(msg);
       } else {
         setPanelStatus(`BOOKED PNR=${result.pnr}`);
@@ -607,10 +638,21 @@ function tickClocks() {
 }
 
 function freezeRunClock() {
+  if (clockFrozen) return;
   const now = new Date().toLocaleTimeString('en-GB', { hour12: false });
   const run = document.getElementById('runClock');
-  if (run) run.textContent = now;
+  if (run) {
+    run.textContent = now;
+    run.classList.add('is-frozen');
+    run.title = `Locked on success at ${now}`;
+  }
+  const lbl = document.getElementById('runClockLabel');
+  if (lbl) lbl.textContent = 'BOOKED TIME';
   clockFrozen = true;
+  if (clockTimer) {
+    clearInterval(clockTimer);
+    clockTimer = null;
+  }
 }
 
 /** STAR-style: push frozen CURRENT TIME back N seconds so screenshot shows earlier time. */
@@ -618,6 +660,18 @@ function rewindFrozenClock(seconds = 7) {
   const run = document.getElementById('runClock');
   if (!run) return '';
   const cur = String(run.textContent || '').trim();
+  const applyFrozen = (next) => {
+    run.textContent = next;
+    run.classList.add('is-frozen');
+    const lbl = document.getElementById('runClockLabel');
+    if (lbl) lbl.textContent = 'BOOKED TIME';
+    clockFrozen = true;
+    if (clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+    return next;
+  };
   try {
     const parts = cur.split(':').map((x) => Number(x));
     if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
@@ -628,22 +682,23 @@ function rewindFrozenClock(seconds = 7) {
     const hh = String(Math.floor(total / 3600)).padStart(2, '0');
     const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
     const ss = String(total % 60).padStart(2, '0');
-    const next = `${hh}:${mm}:${ss}`;
-    run.textContent = next;
-    clockFrozen = true;
-    return next;
+    return applyFrozen(`${hh}:${mm}:${ss}`);
   } catch (_) {
     const d = new Date(Date.now() - Math.max(0, Number(seconds) || 0) * 1000);
-    const next = d.toLocaleTimeString('en-GB', { hour12: false });
-    run.textContent = next;
-    clockFrozen = true;
-    return next;
+    return applyFrozen(d.toLocaleTimeString('en-GB', { hour12: false }));
   }
 }
 
 function unfreezeRunClock() {
   clockFrozen = false;
-  tickClocks();
+  const run = document.getElementById('runClock');
+  if (run) {
+    run.classList.remove('is-frozen');
+    run.removeAttribute('title');
+  }
+  const lbl = document.getElementById('runClockLabel');
+  if (lbl) lbl.textContent = 'CURRENT TIME';
+  startClock();
 }
 
 function startClock() {
@@ -760,6 +815,16 @@ document.addEventListener('DOMContentLoaded', () => {
       setPanelStatus(e?.message || 'PAIR OPEN FAILED');
       updatePairButton(ctx);
     }
+  });
+  document.querySelectorAll('.field-pill').forEach((pill) => {
+    pill.addEventListener('click', (e) => {
+      const sel = pill.querySelector('select');
+      if (!sel || e.target === sel) return;
+      sel.focus();
+      if (typeof sel.showPicker === 'function') {
+        try { sel.showPicker(); } catch (_) {}
+      }
+    });
   });
   document.querySelectorAll('.eng').forEach((btn) => {
     btn.addEventListener('click', () => launch(btn.dataset.engine));
