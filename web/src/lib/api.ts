@@ -73,6 +73,78 @@ export async function fetchOwnerAnalytics(): Promise<OwnerAnalytics> {
   return data as OwnerAnalytics;
 }
 
+export interface CascadeDeletePreview {
+  target_id: string;
+  target_email: string;
+  target_full_name: string;
+  target_role: Profile['role'];
+  admins_count: number;
+  masters_count: number;
+  super_sellers_count: number;
+  sellers_count: number;
+  total_users: number;
+  total_downline_users: number;
+  keys_and_customers_count: number;
+  captures_count: number;
+}
+
+async function getFreshAccessToken(forceRefresh = false): Promise<string> {
+  const { data: sessData } = await supabase.auth.getSession();
+  const current = sessData.session;
+  const expiresAtMs = (current?.expires_at ?? 0) * 1000;
+  const needsRefresh =
+    forceRefresh || !current?.access_token || !expiresAtMs || expiresAtMs < Date.now() + 90_000;
+
+  if (!needsRefresh && current?.access_token) {
+    return current.access_token;
+  }
+
+  const { data: refreshed, error: refErr } = await supabase.auth.refreshSession();
+  if (!refErr && refreshed.session?.access_token) {
+    return refreshed.session.access_token;
+  }
+  if (!forceRefresh && current?.access_token) {
+    return current.access_token;
+  }
+  throw new Error('Your login session expired. Please sign in again.');
+}
+
+async function invokeEdgeFunction<T = Record<string, unknown>>(
+  slug: string,
+  payload: unknown,
+  fallbackError: string,
+): Promise<T> {
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${slug}`;
+  const runRequest = async (token: string) =>
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+      },
+      body: JSON.stringify(payload),
+    });
+
+  let token = await getFreshAccessToken(false);
+  let res = await runRequest(token);
+
+  if (res.status === 401) {
+    token = await getFreshAccessToken(true);
+    res = await runRequest(token);
+  }
+
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok || body.ok === false) {
+    const rawMsg =
+      (typeof body.error === 'string' && body.error) ||
+      (typeof body.message === 'string' && body.message) ||
+      fallbackError;
+    throw new Error(rawMsg);
+  }
+  return body as T;
+}
+
 export async function provisionDownlineUser(input: {
   username?: string;
   email?: string;
@@ -82,47 +154,43 @@ export async function provisionDownlineUser(input: {
   initialBalance?: number;
   ratePerKey?: number | null;
 }) {
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
-
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/provision-downline-user`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify(input),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || 'Failed to provision user');
-  }
+  const body = await invokeEdgeFunction<{ ok: boolean; user: unknown }>(
+    'provision-downline-user',
+    input,
+    'Failed to provision user',
+  );
   return body.user;
 }
 
 export async function resetDownlinePassword(targetUserId: string, newPassword: string) {
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
+  return invokeEdgeFunction<{ ok: boolean; targetUserId: string }>(
+    'reset-downline-password',
+    { targetUserId, newPassword },
+    'Failed to reset user password',
+  );
+}
 
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/reset-downline-password`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify({ targetUserId, newPassword }),
+export async function fetchCascadeDeletePreview(targetUserId: string): Promise<CascadeDeletePreview> {
+  const { data, error } = await supabase.rpc('get_cascade_delete_preview', {
+    p_target_user_id: targetUserId,
   });
-  const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || 'Failed to reset user password');
-  }
-  return body;
+  if (error) throw error;
+  return data as CascadeDeletePreview;
+}
+
+export async function ownerCascadeDeleteUser(targetUserId: string, reason = '') {
+  return invokeEdgeFunction<{
+    ok: boolean;
+    result: {
+      target_id: string;
+      target_email: string;
+      target_role: string;
+      total_users_deleted: number;
+      keys_deleted: number;
+    };
+    auth_deleted_count: number;
+    auth_failures: string[];
+  }>('owner-cascade-delete', { targetUserId, reason }, 'Failed to cascade delete user');
 }
 
 export async function toggleUserActive(targetUserId: string, isActive: boolean, reason = '') {
@@ -381,30 +449,20 @@ export async function uploadLicenseEvidence(input: {
   captureType: ImageCapture['capture_type'];
   notes?: string;
 }) {
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
-
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
-  const signRes = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify({
+  const signBody = await invokeEdgeFunction<{ ok: boolean; signedUrl?: string; storagePath?: string }>(
+    'evidence-signed-url',
+    {
       action: 'upload',
       licenseId: input.licenseId,
       fileName: input.file.name,
       contentType: input.file.type || 'application/octet-stream',
       fileSize: input.file.size,
       captureType: input.captureType,
-    }),
-  });
-  const signBody = await signRes.json();
-  if (!signRes.ok || !signBody.ok) {
-    throw new Error(signBody.error || 'Failed to get signed upload URL');
+    },
+    'Failed to get signed upload URL',
+  );
+  if (!signBody.signedUrl || !signBody.storagePath) {
+    throw new Error('Failed to get signed upload URL');
   }
 
   const putRes = await fetch(signBody.signedUrl, {
@@ -432,29 +490,19 @@ export async function uploadLicenseEvidence(input: {
 }
 
 export async function getEvidenceSignedDownloadUrl(licenseId: string, captureId: string): Promise<string> {
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
-
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify({
+  const body = await invokeEdgeFunction<{ ok: boolean; signedUrl?: string }>(
+    'evidence-signed-url',
+    {
       action: 'download',
       licenseId,
       captureId,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.ok || !body.signedUrl) {
-    throw new Error(body.error || 'Failed to generate signed URL');
+    },
+    'Failed to generate signed URL',
+  );
+  if (!body.signedUrl) {
+    throw new Error('Failed to generate signed URL');
   }
-  return body.signedUrl as string;
+  return body.signedUrl;
 }
 
 export async function fetchAllReleases(): Promise<AppRelease[]> {
@@ -672,53 +720,21 @@ export async function fetchBookingSuccessCaptures(): Promise<ImageCapture[]> {
 
 export async function getSignedCaptureUrlsBatch(captureIds: string[]): Promise<Record<string, string>> {
   if (!captureIds.length) return {};
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
-
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify({
-      action: 'download_batch',
-      captureIds,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || 'Could not load signed gallery URLs');
-  }
-  return (body.urls ?? {}) as Record<string, string>;
+  const body = await invokeEdgeFunction<{ ok: boolean; urls?: Record<string, string> }>(
+    'evidence-signed-url',
+    { action: 'download_batch', captureIds },
+    'Could not load signed gallery URLs',
+  );
+  return body.urls ?? {};
 }
 
 export async function deleteBookingCaptures(captureIds: string[]): Promise<{ deletedCount: number }> {
   if (!captureIds.length) return { deletedCount: 0 };
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
-
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify({
-      action: 'delete_captures',
-      captureIds,
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || 'Failed to delete selected booking images');
-  }
+  const body = await invokeEdgeFunction<{ ok: boolean; deletedCount?: number }>(
+    'evidence-signed-url',
+    { action: 'delete_captures', captureIds },
+    'Failed to delete selected booking images',
+  );
   return { deletedCount: Number(body.deletedCount ?? 0) };
 }
 
@@ -726,28 +742,15 @@ export async function cleanupBookingCaptures(input: {
   olderThanHours?: number;
   deleteAll?: boolean;
 }): Promise<{ deletedCount: number }> {
-  const { data: sess } = await supabase.auth.getSession();
-  const token = sess.session?.access_token;
-  if (!token) throw new Error('Not authenticated');
-
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/evidence-signed-url`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-    },
-    body: JSON.stringify({
+  const body = await invokeEdgeFunction<{ ok: boolean; deletedCount?: number }>(
+    'evidence-signed-url',
+    {
       action: 'cleanup_captures',
       olderThanHours: input.olderThanHours,
       deleteAll: Boolean(input.deleteAll),
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.ok) {
-    throw new Error(body.error || 'Failed to clean booking images');
-  }
+    },
+    'Failed to clean booking images',
+  );
   return { deletedCount: Number(body.deletedCount ?? 0) };
 }
 

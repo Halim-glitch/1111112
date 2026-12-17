@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Search } from 'lucide-react';
+import { Check, Copy, Search, Trash2 } from 'lucide-react';
 import { formatUsername, type LicenseKey, type LicenseStatus, type MemberBreakdown } from '../lib/types';
 
 export function CustomersEndUsersTable({
   title = 'Customers / End-Users & Devices',
   licenses,
   members,
+  onDeleteLicense,
 }: {
   title?: string;
   licenses: LicenseKey[];
   members: MemberBreakdown[];
+  onDeleteLicense?: (lic: LicenseKey) => void;
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LicenseStatus>('all');
@@ -89,12 +91,13 @@ export function CustomersEndUsersTable({
               <th>Created By / Assigned To</th>
               <th>Duration &amp; Expiry</th>
               <th>Status</th>
+              {onDeleteLicense && <th>Action</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                <td colSpan={onDeleteLicense ? 7 : 6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
                   No customer/end-user keys match your search.
                 </td>
               </tr>
@@ -147,6 +150,18 @@ export function CustomersEndUsersTable({
                         </div>
                       )}
                     </td>
+                    {onDeleteLicense && (
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          title="Delete Customer / License Key"
+                          onClick={() => onDeleteLicense(lic)}
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })

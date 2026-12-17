@@ -19,7 +19,7 @@ export function AuthCallbackPage() {
       }
       const profile = await fetchMyProfile(data.session.user.id);
       if (!profile || !profile.is_active) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         setMessage('Account is inactive or unavailable. Redirecting…');
         setTimeout(() => navigate('/', { replace: true }), 1400);
         return;

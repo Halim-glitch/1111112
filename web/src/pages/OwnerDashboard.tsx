@@ -12,6 +12,7 @@ import {
   Settings,
   ShieldAlert,
   Sliders,
+  Trash2,
   Unlock,
   UserPlus,
   Users,
@@ -20,6 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   adjustOwnerQuota,
+  deleteLicenseKey,
   fetchAccessibleLicenses,
   fetchAllReleases,
   fetchAuditLogs,
@@ -57,6 +59,7 @@ import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { ReasonModal } from '../components/ReasonModal';
 import { AdminInspectorView } from '../components/AdminInspectorView';
 import { CustomersEndUsersTable } from '../components/CustomersEndUsersTable';
+import { CascadeDeleteModal } from '../components/CascadeDeleteModal';
 
 type OwnerDirectoryTab = 'admin' | 'master' | 'super_seller' | 'seller' | 'customers';
 
@@ -80,6 +83,8 @@ export function OwnerDashboard() {
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
   const [billingTarget, setBillingTarget] = useState<MemberBreakdown | null>(null);
+  const [cascadeDeleteTarget, setCascadeDeleteTarget] = useState<MemberBreakdown | null>(null);
+  const [deleteCustomerKeyTarget, setDeleteCustomerKeyTarget] = useState<LicenseKey | null>(null);
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
   const [bulkUserBlockModal, setBulkUserBlockModal] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -525,6 +530,14 @@ export function OwnerDashboard() {
                 setPasswordTarget(m);
               }}
               onBlockToggle={handleBlockOrUnblock}
+              onCascadeDelete={(m) => {
+                setNotice(null);
+                setCascadeDeleteTarget(m);
+              }}
+              onDeleteLicense={(lic) => {
+                setNotice(null);
+                setDeleteCustomerKeyTarget(lic);
+              }}
             />
           );
         }
@@ -654,7 +667,15 @@ export function OwnerDashboard() {
             </div>
 
             {directoryTab === 'customers' ? (
-              <CustomersEndUsersTable title="All Customers / End-Users & Devices" licenses={licenses} members={members} />
+              <CustomersEndUsersTable
+                title="All Customers / End-Users & Devices"
+                licenses={licenses}
+                members={members}
+                onDeleteLicense={(lic) => {
+                  setNotice(null);
+                  setDeleteCustomerKeyTarget(lic);
+                }}
+              />
             ) : (
               <>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
@@ -844,6 +865,17 @@ export function OwnerDashboard() {
                                     onClick={() => handleBlockOrUnblock(m)}
                                   >
                                     {m.is_active ? 'Block' : 'Unblock'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger btn-sm"
+                                    title={`Cascade Delete ${ROLE_LABEL_MAP[m.role]} & Entire Downline`}
+                                    onClick={() => {
+                                      setNotice(null);
+                                      setCascadeDeleteTarget(m);
+                                    }}
+                                  >
+                                    <Trash2 size={12} /> Delete
                                   </button>
                                 </div>
                               </td>
@@ -1188,6 +1220,36 @@ export function OwnerDashboard() {
           void loadData();
         }}
       />
+
+      {cascadeDeleteTarget && (
+        <CascadeDeleteModal
+          target={cascadeDeleteTarget}
+          onClose={() => setCascadeDeleteTarget(null)}
+          onDeleted={(summary) => {
+            setNotice(summary);
+            if (inspectedAdminId === cascadeDeleteTarget.id) {
+              setInspectedAdminId(null);
+            }
+            void loadData();
+          }}
+        />
+      )}
+
+      {deleteCustomerKeyTarget && (
+        <ReasonModal
+          title={`Delete Customer / License Key (${deleteCustomerKeyTarget.key_name || deleteCustomerKeyTarget.key_prefix})`}
+          description={`Permanently delete license key "${deleteCustomerKeyTarget.full_key || deleteCustomerKeyTarget.key_prefix}". Any active desktop using this key will immediately fail verification.`}
+          confirmLabel="Delete Key"
+          defaultReason="Deleted by Owner"
+          placeholder="Optional deletion reason…"
+          onClose={() => setDeleteCustomerKeyTarget(null)}
+          onConfirm={async (reason) => {
+            await deleteLicenseKey(deleteCustomerKeyTarget.id, reason);
+            setNotice(`Deleted customer / license key "${deleteCustomerKeyTarget.key_name || deleteCustomerKeyTarget.key_prefix}".`);
+            await loadData();
+          }}
+        />
+      )}
     </DashboardShell>
   );
 }

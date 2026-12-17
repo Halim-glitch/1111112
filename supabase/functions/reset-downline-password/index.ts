@@ -23,7 +23,11 @@ Deno.serve(async (req: Request) => {
 
   const { data: authData, error: userErr } = await admin.auth.getUser(jwt);
   if (userErr || !authData?.user) {
-    return jsonResponse(req, { ok: false, error: 'Invalid or expired session token' }, 401);
+    return jsonResponse(
+      req,
+      { ok: false, error: `Invalid or expired session token (${userErr?.message || 'unauthorized'})` },
+      401,
+    );
   }
 
   const callerId = authData.user.id;
@@ -41,6 +45,12 @@ Deno.serve(async (req: Request) => {
   }
   if (!ALLOWED_UPPER_ROLES.has(String(callerProfile.role))) {
     return jsonResponse(req, { ok: false, error: 'Your role cannot reset downline passwords.' }, 403);
+  }
+  if (callerProfile.role !== 'owner') {
+    const { data: activeOk } = await userClient.rpc('current_user_is_active');
+    if (activeOk !== true) {
+      return jsonResponse(req, { ok: false, error: 'Caller branch is blocked or inactive' }, 403);
+    }
   }
 
   let body: Record<string, unknown>;

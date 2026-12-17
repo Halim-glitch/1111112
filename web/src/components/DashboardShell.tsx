@@ -60,6 +60,7 @@ export function DashboardShell({
     }
     setSavingPwd(true);
     try {
+      await supabase.auth.refreshSession().catch(() => null);
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) {
         setPwdError(error.message);

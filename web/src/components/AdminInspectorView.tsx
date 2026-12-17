@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, GitBranch, KeyRound, Receipt, Search, Sliders, Users, Wallet } from 'lucide-react';
+import { ArrowLeft, GitBranch, KeyRound, Receipt, Search, Sliders, Trash2, Users, Wallet } from 'lucide-react';
 import { fetchPaymentSettlements } from '../lib/api';
 import {
   formatUsername,
@@ -25,6 +25,8 @@ export function AdminInspectorView({
   onQuota,
   onResetPassword,
   onBlockToggle,
+  onCascadeDelete,
+  onDeleteLicense,
 }: {
   admin: MemberBreakdown;
   members: MemberBreakdown[];
@@ -34,6 +36,8 @@ export function AdminInspectorView({
   onQuota: (m: MemberBreakdown) => void;
   onResetPassword: (m: MemberBreakdown) => void;
   onBlockToggle: (m: MemberBreakdown) => void;
+  onCascadeDelete?: (m: MemberBreakdown) => void;
+  onDeleteLicense?: (lic: LicenseKey) => void;
 }) {
   const [tab, setTab] = useState<InspectorTab>('master');
   const [userSearch, setUserSearch] = useState('');
@@ -127,6 +131,16 @@ export function AdminInspectorView({
           >
             {admin.is_active ? 'Block Admin' : 'Unblock Admin'}
           </button>
+          {onCascadeDelete && (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => onCascadeDelete(admin)}
+              title="Cascade Delete Admin & Entire Downline"
+            >
+              <Trash2 size={12} /> Delete Admin
+            </button>
+          )}
         </div>
       </div>
 
@@ -289,6 +303,16 @@ export function AdminInspectorView({
                             >
                               {m.is_active ? 'Block' : 'Unblock'}
                             </button>
+                            {onCascadeDelete && (
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() => onCascadeDelete(m)}
+                                title={`Cascade Delete ${ROLE_LABEL_MAP[m.role]} & Downline`}
+                              >
+                                <Trash2 size={12} /> Delete
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -306,6 +330,7 @@ export function AdminInspectorView({
           title={`Branch Keys & Customers under @${formatUsername(admin.email)}`}
           licenses={branchLicenses}
           members={branchMembers}
+          onDeleteLicense={onDeleteLicense}
         />
       )}
 

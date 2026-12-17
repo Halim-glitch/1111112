@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               ? `Account blocked: ${reason}`
               : 'Your account has been blocked. Contact your administrator.',
           );
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           setSession(null);
           updateProfileState(null);
           return null;
@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               ? `Account blocked: ${reason}`
               : 'Account profile was not found or access was disabled. Contact your administrator.',
           );
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           setSession(null);
           updateProfileState(null);
           return null;
@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               ? `Account blocked: ${reason}`
               : 'Your account has been disabled. Contact your administrator.',
           );
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           setSession(null);
           updateProfileState(null);
           return null;
@@ -154,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     inflightRef.current = null;
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     setSession(null);
     updateProfileState(null);
   }, [updateProfileState]);
