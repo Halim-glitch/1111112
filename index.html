@@ -572,10 +572,17 @@
       <nav class="ocean-toolbar" aria-label="HUMERA PRO toolbar">
         <details class="tb-brand-menu">
           <summary class="tb-brand" aria-label="Open brand menu">
-            <span class="tb-brand-mark" aria-hidden="true"><img src="./assets/brand/humera-pro-app-icon.svg" alt="" style="width:18px;height:18px;border-radius:4px;display:block;" /></span>
-            <span class="tb-brand-name">HUMERA</span>
-            <span class="tb-pro">PRO</span>
-            <svg class="tb-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            <span class="tb-brand-mark" aria-hidden="true">
+              <img src="./assets/brand/humera-pro-app-icon.svg" alt="" />
+            </span>
+            <span class="tb-brand-text">
+              <span class="tb-brand-name">HUMERA</span>
+            </span>
+            <span class="tb-pro">
+              <span class="tb-pro-dot" aria-hidden="true"></span>
+              <span>PRO</span>
+              <svg class="tb-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
           </summary>
           <div class="dropdown-card dropdown-about">
             <div class="dropdown-title">
@@ -610,19 +617,39 @@
 
         <div class="tb-actions">
           <button type="button" class="tb-btn tb-book tb-btn-purple" data-editor-tab="journey" data-action="book-open">
-            <span class="tb-plus">+</span>
+            <span class="tb-tile-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round" d="M4 7.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.2a2.2 2.2 0 0 0 0 4.6v2.2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.2a2.2 2.2 0 0 0 0-4.6V7.5Z"/>
+                <path stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" d="M12 9v6M9 12h6"/>
+              </svg>
+            </span>
             <span class="label">New Ticket</span>
           </button>
           <button type="button" class="tb-btn tb-btn-blue" data-editor-tab="tickets" data-action="open-tickets">
+            <span class="tb-tile-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path fill="#ffffff" d="M12 3c-4 0-6.5 1.8-6.5 5v8.2c0 1.4 1.1 2.5 2.5 2.5l-1 1.8h2.3l1.2-1.8h3l1.2 1.8H17l-1-1.8c1.4 0 2.5-1.1 2.5-2.5V8c0-3.2-2.5-5-6.5-5Zm-3.8 13a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm7.6 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4ZM16.5 11.5h-9V7.5h9v4Z"/>
+              </svg>
+            </span>
             <span class="label">Book Tickets</span>
           </button>
-          <button type="button" class="tb-btn tb-btn-orange" data-editor-tab="tokens" data-action="open-tokens">
+          <button type="button" class="tb-btn tb-btn-green tb-tile-tokens" data-editor-tab="tokens" data-action="open-tokens">
+            <span class="tb-tile-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <ellipse cx="12" cy="7" rx="7" ry="3" fill="#ffffff"/>
+                <path fill="#ffffff" d="M5 10.2v2.4c0 1.7 3.1 3 7 3s7-1.3 7-3v-2.4c-1.5 1.1-4.1 1.8-7 1.8s-5.5-.7-7-1.8Zm0 4.6v2.4c0 1.7 3.1 3 7 3s7-1.3 7-3v-2.4c-1.5 1.1-4.1 1.8-7 1.8s-5.5-.7-7-1.8Z"/>
+              </svg>
+            </span>
             <span class="label">Tokens</span>
           </button>
           <details class="tb-settings-menu">
-            <summary class="tb-btn tb-settings tb-btn-purple" aria-label="Open settings menu">
-              <span class="label">Settings</span>
-              <svg class="tb-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            <summary class="tb-btn tb-settings tb-btn-orange" aria-label="Open settings menu">
+              <span class="tb-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path fill="#ffffff" d="m19.4 13 .1-1-.1-1 2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.4 7.4 0 0 0-1.7-1l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.4 8.8a.5.5 0 0 0 .1.6l2 1.6-.1 1 .1 1-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1.1.8 1.7 1l.4 2.5c0 .2.2.4.5.4h3.8c.3 0 .5-.2.5-.4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6l-2-1.6ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/>
+                </svg>
+              </span>
+              <span class="label">Settings <svg class="tb-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
             </summary>
             <div class="dropdown-card dropdown-settings">
               <label class="dropdown-check" title="Password aur Sign In aap khud karenge">
@@ -640,20 +667,44 @@
               </div>
             </div>
           </details>
-          <button type="button" class="tb-btn tb-btn-blue" data-editor-tab="login" data-action="open-accounts">
+          <button type="button" class="tb-btn tb-btn-blue tb-tile-irctc" data-editor-tab="login" data-action="open-accounts">
+            <span class="tb-tile-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9.5" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+                <path fill="#ffffff" d="M12 12a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm0 1.8c-2.9 0-5.2 1.4-5.2 3.2v.6h10.4V17c0-1.8-2.3-3.2-5.2-3.2Z"/>
+              </svg>
+            </span>
             <span class="label">IRCTC ID</span>
           </button>
-          <button type="button" class="tb-btn tb-btn-orange" data-editor-tab="payment" data-action="open-payment">
+          <button type="button" class="tb-btn tb-btn-pink tb-tile-payment" data-editor-tab="payment" data-action="open-payment">
+            <span class="tb-tile-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path fill="#ffffff" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5V9H3V6.5Zm0 4.5h18v6.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5V11Zm3.5 3.5a1 1 0 0 0 0 2h4a1 1 0 0 0 0-2h-4Z"/>
+              </svg>
+            </span>
             <span class="label">Payment</span>
           </button>
-          <button type="button" class="tb-btn tb-btn-green" data-editor-tab="history" data-action="open-history">
+          <button type="button" class="tb-btn tb-btn-cyan tb-tile-history" data-editor-tab="history" data-action="open-history">
+            <span class="tb-tile-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9h4.5"/>
+                <path fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 8.2V12l2.8 1.8"/>
+              </svg>
+            </span>
             <span class="label">History</span>
           </button>
         </div>
 
         <div class="tb-meta">
-          <span id="toolbarClock" class="tb-clock">00:00:00</span>
-          <button type="button" id="closeAppBtn" class="tb-close" aria-label="Close">×</button>
+          <div class="tb-clock-box">
+            <span id="toolbarClock" class="tb-clock">00:00:00</span>
+          </div>
+          <span class="tb-avatar-ring" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path fill="#e0f2fe" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.8 0-7 2-7 4.4V20h14v-1.6c0-2.4-3.2-4.4-7-4.4Z"/>
+            </svg>
+          </span>
+          <button type="button" id="closeAppBtn" class="tb-close" aria-label="Close" title="Close application">×</button>
           <button type="button" id="clearEditorBtn" hidden>Clear</button>
         </div>
       </nav>

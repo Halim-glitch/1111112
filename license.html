@@ -1,327 +1,556 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:" />
-  <title>HUMERA PRO — License Activation</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      background:
-        radial-gradient(circle at 18% 18%, rgba(0, 229, 255, 0.22), transparent 44%),
-        radial-gradient(circle at 84% 78%, rgba(139, 92, 246, 0.24), transparent 48%),
-        linear-gradient(155deg, #040812 0%, #091326 52%, #050a15 100%);
-      color: #f1f5f9;
-      overflow: hidden;
-      -webkit-font-smoothing: antialiased;
-      user-select: none;
-    }
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>HUMERA PRO — License Activation</title>
+    <style>
+      :root {
+        --cyan: #22d3ee;
+        --gold: #fde047;
+        --amber: #f59e0b;
+        --ink: #f8fafc;
+        --muted: #cbd5e1;
+      }
 
-    .scene {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      perspective: 1100px;
-    }
+      * { box-sizing: border-box; }
 
-    .grid-bg {
-      position: absolute;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(0, 229, 255, 0.055) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 229, 255, 0.055) 1px, transparent 1px);
-      background-size: 28px 28px;
-      mask-image: radial-gradient(circle at 50% 50%, black 42%, transparent 92%);
-      pointer-events: none;
-    }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #03091f;
+        font: 13px/1.35 "Segoe UI Variable", "Segoe UI", sans-serif;
+        color: var(--ink);
+        user-select: none;
+      }
 
-    .orb {
-      position: absolute;
-      border-radius: 50%;
-      filter: blur(42px);
-      opacity: 0.55;
-      pointer-events: none;
-    }
-    .orb-cyan {
-      width: 180px;
-      height: 180px;
-      top: -30px;
-      left: -30px;
-      background: #00e5ff;
-    }
-    .orb-purple {
-      width: 190px;
-      height: 190px;
-      bottom: -40px;
-      right: -30px;
-      background: #8b5cf6;
-    }
+      body {
+        padding: 4px;
+        display: flex;
+      }
 
-    .card-3d {
-      position: relative;
-      width: 100%;
-      max-width: 416px;
-      padding: 22px 22px 20px;
-      border-radius: 18px;
-      background: linear-gradient(160deg, rgba(16, 28, 52, 0.92), rgba(8, 15, 31, 0.96));
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      box-shadow:
-        0 24px 48px rgba(0, 0, 0, 0.65),
-        0 0 0 1px rgba(139, 92, 246, 0.16) inset,
-        0 1px 0 rgba(255, 255, 255, 0.14) inset,
-        0 0 36px rgba(0, 229, 255, 0.14);
-      transform: rotateX(1.5deg);
-      transform-style: preserve-3d;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
+      .card {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1.5px solid rgba(56, 189, 248, 0.92);
+        background:
+          radial-gradient(85% 45% at 50% 42%, rgba(37, 99, 235, 0.32), transparent 65%),
+          radial-gradient(55% 40% at 88% 68%, rgba(168, 85, 247, 0.25), transparent 65%),
+          linear-gradient(180deg, #06173d 0%, #061334 45%, #03091f 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.48),
+          inset 0 -1px 0 rgba(251, 191, 36, 0.55),
+          inset 0 0 0 1px rgba(147, 197, 253, 0.22);
+      }
 
-    .card-3d::before {
-      content: "";
-      position: absolute;
-      inset: -1px;
-      border-radius: 19px;
-      padding: 1px;
-      background: linear-gradient(135deg, rgba(0, 229, 255, 0.5), rgba(139, 92, 246, 0.35), rgba(0, 229, 255, 0.1));
-      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      -webkit-mask-composite: xor;
-      mask-composite: exclude;
-      pointer-events: none;
-    }
+      /* Scenic twilight hero banner matching halim design */
+      .hero-banner {
+        position: relative;
+        height: 132px;
+        padding: 12px 14px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 22% 52%, rgba(56, 189, 248, 0.35), transparent 46%),
+          radial-gradient(circle at 82% 24%, rgba(14, 165, 233, 0.36), transparent 52%),
+          linear-gradient(135deg, #071946 0%, #0d3a8a 46%, #0284c7 84%, #09204f 100%);
+        border-bottom: 1.5px solid rgba(56, 189, 248, 0.65);
+        box-shadow:
+          inset 0 -10px 22px rgba(2, 6, 23, 0.38),
+          0 4px 14px rgba(14, 165, 233, 0.25);
+        flex-shrink: 0;
+      }
 
-    .brand-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-    }
+      .hero-scenic-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+      }
 
-    .brand-logo-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+      .hero-globe {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-48%);
+        width: 82px;
+        height: 82px;
+        z-index: 1;
+        pointer-events: none;
+        filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.6));
+      }
 
-    .brand-logo-wrap img {
-      height: 28px;
-      width: auto;
-      display: block;
-      filter: drop-shadow(0 4px 10px rgba(0, 229, 255, 0.25));
-    }
+      .hero-center {
+        position: relative;
+        z-index: 2;
+        text-align: center;
+        margin-left: 28px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
 
-    .security-tag {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #67e8f9;
-      padding: 4px 9px;
-      border-radius: 999px;
-      background: rgba(0, 229, 255, 0.12);
-      border: 1px solid rgba(0, 229, 255, 0.3);
-      box-shadow: 0 2px 8px rgba(0, 229, 255, 0.12);
-    }
+      .hero-title-top {
+        font-size: 26px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        line-height: 0.96;
+        color: #ffffff;
+        text-shadow:
+          0 2px 10px rgba(2, 6, 23, 0.72),
+          0 0 16px rgba(56, 189, 248, 0.45);
+      }
 
-    .title-block h1 {
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      color: #f8fafc;
-    }
+      .hero-title-bottom {
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        line-height: 1.02;
+        background: linear-gradient(180deg, #fef08a 0%, #fbbf24 55%, #f59e0b 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 2px 5px rgba(2, 6, 23, 0.75));
+      }
 
-    .title-block p {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-top: 3px;
-    }
+      .hero-sub {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin-top: 3px;
+        font-size: 8.5px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        color: #f1f5f9;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+      }
 
-    .field-group {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
+      .hero-sub::before,
+      .hero-sub::after {
+        content: '';
+        width: 16px;
+        height: 1px;
+        background: rgba(255, 255, 255, 0.78);
+      }
 
-    .field-label {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: #94a3b8;
-    }
+      .hero-tagline {
+        margin-top: 2px;
+        font: italic 700 12.5px/1.15 Georgia, "Times New Roman", serif;
+        color: #fde047;
+        text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+      }
 
-    .input-3d {
-      width: 100%;
-      height: 38px;
-      padding: 0 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(100, 116, 139, 0.42);
-      background: rgba(4, 10, 22, 0.85);
-      color: #f8fafc;
-      font-family: "Consolas", "SFMono-Regular", ui-monospace, monospace;
-      font-size: 13px;
-      letter-spacing: 0.03em;
-      outline: none;
-      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
-      transition: border-color 0.18s ease, box-shadow 0.18s ease;
-    }
+      .ver-pill {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        z-index: 3;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 900;
+        color: #fef08a;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, transparent 50%),
+          linear-gradient(180deg, #b45309 0%, #78350f 65%, #451a03 100%);
+        border: 1.5px solid #fde047;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.4),
+          0 0 12px rgba(251, 191, 36, 0.45);
+      }
 
-    .input-3d:focus {
-      border-color: #22d3ee;
-      box-shadow:
-        inset 0 2px 6px rgba(0, 0, 0, 0.55),
-        0 0 0 3px rgba(34, 211, 238, 0.18);
-    }
+      .ver-pill svg {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+        display: block;
+      }
 
-    .input-3d.readonly {
-      height: 32px;
-      font-size: 11.5px;
-      color: #94a3b8;
-      background: rgba(7, 14, 28, 0.72);
-      border-color: rgba(71, 85, 105, 0.35);
-      user-select: all;
-    }
+      /* Main body below banner */
+      .body-area {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 14px 18px 18px;
+      }
 
-    .status-box {
-      min-height: 44px;
-      max-height: 82px;
-      overflow-y: auto;
-      padding: 9px 12px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.4;
-      color: #cbd5e1;
-      background: rgba(15, 23, 42, 0.7);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      word-break: break-word;
-      user-select: text;
-    }
+      .field-label {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0 0 7px;
+        font-size: 13px;
+        font-weight: 800;
+        color: #ffffff;
+        cursor: pointer;
+      }
 
-    .status-box:empty::before {
-      content: "Enter your HUMERA PRO key and click Activate License.";
-      color: #64748b;
-      font-weight: 500;
-    }
+      .field-key-badge {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 35% 30%, #38bdf8, #2563eb 65%, #1e3a8a 100%);
+        border: 1.5px solid #bae6fd;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.55),
+          0 0 12px rgba(56, 189, 248, 0.65);
+        flex-shrink: 0;
+      }
 
-    .status-box.is-err {
-      color: #fecaca;
-      background: rgba(127, 29, 29, 0.42);
-      border-color: rgba(248, 113, 113, 0.55);
-      box-shadow: 0 0 18px rgba(239, 68, 68, 0.15);
-    }
+      .field-key-badge svg {
+        width: 14px;
+        height: 14px;
+        display: block;
+      }
 
-    .status-box.is-ok {
-      color: #a7f3d0;
-      background: rgba(6, 78, 59, 0.42);
-      border-color: rgba(52, 211, 153, 0.55);
-      box-shadow: 0 0 18px rgba(16, 185, 129, 0.16);
-    }
+      .field-label-text span {
+        color: var(--gold);
+        font-weight: 800;
+      }
 
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      padding-top: 2px;
-    }
+      .input-shell {
+        display: flex;
+        align-items: center;
+        padding: 4px 14px;
+        height: 40px;
+        border-radius: 11px;
+        background: linear-gradient(180deg, rgba(4, 10, 26, 0.96), rgba(8, 20, 48, 0.94));
+        border: 1.5px solid rgba(56, 189, 248, 0.72);
+        box-shadow:
+          inset 0 2px 8px rgba(0, 0, 0, 0.65),
+          0 0 16px rgba(34, 211, 238, 0.25);
+        transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      }
 
-    .btn-3d {
-      height: 36px;
-      padding: 0 16px;
-      border-radius: 10px;
-      font-size: 12.5px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform 0.14s ease, box-shadow 0.16s ease, filter 0.16s ease;
-    }
+      .input-shell:focus-within {
+        border-color: #7dd3fc;
+        box-shadow:
+          inset 0 2px 8px rgba(0, 0, 0, 0.65),
+          0 0 0 2px rgba(34, 211, 238, 0.25),
+          0 0 22px rgba(56, 189, 248, 0.45);
+      }
 
-    .btn-3d:active:not(:disabled) {
-      transform: translateY(1px);
-    }
+      #licKey {
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: #f0f9ff;
+        font-family: Consolas, "Cascadia Mono", monospace;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        outline: none;
+        user-select: text;
+      }
 
-    .btn-3d:disabled {
-      opacity: 0.58;
-      cursor: wait;
-    }
+      #licKey::placeholder {
+        color: #94a3b8;
+        font-family: "Segoe UI", sans-serif;
+        font-size: 12.5px;
+        font-weight: 500;
+      }
 
-    .btn-quit {
-      background: rgba(30, 41, 59, 0.85);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
-    }
+      .mac-row {
+        margin-top: 9px;
+      }
 
-    .btn-quit:hover:not(:disabled) {
-      background: rgba(51, 65, 85, 0.9);
-      color: #ffffff;
-    }
+      .mac-label {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #93c5fd;
+      }
 
-    .btn-activate {
-      flex: 1;
-      border: 1px solid rgba(34, 211, 238, 0.55);
-      color: #04101f;
-      background: linear-gradient(135deg, #22d3ee 0%, #38bdf8 50%, #a855f7 100%);
-      box-shadow:
-        0 8px 20px rgba(34, 211, 238, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.45);
-    }
+      .mac-shell {
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 9px;
+        background: rgba(5, 13, 34, 0.78);
+        border: 1px solid rgba(56, 189, 248, 0.32);
+        display: flex;
+        align-items: center;
+      }
 
-    .btn-activate:hover:not(:disabled) {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-      box-shadow:
-        0 12px 24px rgba(34, 211, 238, 0.36),
-        inset 0 1px 0 rgba(255, 255, 255, 0.55);
-    }
-  </style>
-</head>
-<body>
-  <div class="scene">
-    <div class="grid-bg"></div>
-    <div class="orb orb-cyan"></div>
-    <div class="orb orb-purple"></div>
+      #licMac {
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        font-family: Consolas, "Cascadia Mono", monospace;
+        font-size: 11px;
+        outline: none;
+        user-select: all;
+      }
 
-    <div class="card-3d" role="main" aria-label="HUMERA PRO License Activation">
-      <div class="brand-bar">
-        <div class="brand-logo-wrap">
-          <img src="./assets/brand/humera-pro-logo-light-text.svg" alt="HUMERA PRO" />
+      .status {
+        margin: 10px 0 0;
+        padding: 7px 10px;
+        border-radius: 8px;
+        text-align: center;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #e0f2fe;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        line-height: 1.35;
+        max-height: 70px;
+        overflow-y: auto;
+        word-break: break-word;
+        user-select: text;
+      }
+
+      .status:empty {
+        display: none;
+      }
+
+      .status.is-err {
+        color: #fecaca;
+        background: rgba(127, 29, 29, 0.48);
+        border-color: rgba(248, 113, 113, 0.65);
+      }
+
+      .status.is-ok {
+        color: #bbf7d0;
+        background: rgba(20, 83, 45, 0.48);
+        border-color: rgba(74, 222, 128, 0.65);
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .btn {
+        height: 42px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-weight: 800;
+        font-size: 13.5px;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+        transition: transform 0.12s ease, filter 0.14s ease, box-shadow 0.14s ease;
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .btn-quit {
+        flex: 0.44;
+        padding: 0 16px;
+        color: #ffffff;
+        border: 1.5px solid rgba(203, 213, 225, 0.72);
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.03) 48%),
+          linear-gradient(180deg, #334155 0%, #0f172a 55%, #020617 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.55),
+          0 4px 12px rgba(0, 0, 0, 0.48);
+      }
+
+      .btn-quit:hover {
+        filter: brightness(1.12);
+        transform: translateY(-1px);
+      }
+
+      .btn-go {
+        flex: 1;
+        padding: 0 16px;
+        color: #ffffff;
+        border: 1.5px solid rgba(186, 230, 253, 0.85);
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%),
+          linear-gradient(90deg, #06b6d4 0%, #2563eb 52%, #9333ea 100%);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.72),
+          0 0 18px rgba(56, 189, 248, 0.48),
+          0 0 20px rgba(168, 85, 247, 0.35);
+      }
+
+      .btn-go:hover:not(:disabled) {
+        filter: brightness(1.09);
+        transform: translateY(-1px);
+      }
+
+      .btn-go:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      .btn svg {
+        width: 17px;
+        height: 17px;
+        flex-shrink: 0;
+        display: block;
+      }
+
+      /* Bottom scenic decorative horizon layer (pointer-events: none) */
+      .bottom-scenic {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 82px;
+        pointer-events: none;
+        z-index: 1;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card" role="main" aria-label="HUMERA PRO License Activation">
+      <section class="hero-banner" aria-label="Brand Banner">
+        <svg class="hero-scenic-svg" viewBox="0 0 480 134" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="waterGlow" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.25"/>
+              <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.5"/>
+            </linearGradient>
+          </defs>
+          <path fill="rgba(15, 42, 94, 0.72)" d="M230 98 L280 54 L322 86 L368 46 L422 88 L480 62 L480 105 L230 105 Z"/>
+          <path fill="rgba(6, 78, 59, 0.55)" d="M350 96 Q415 76 480 86 L480 105 L350 105 Z"/>
+          <rect x="0" y="98" width="480" height="36" fill="url(#waterGlow)" opacity="0.55"/>
+          <g transform="translate(306,16) scale(0.9)">
+            <path fill="#e2e8f0" d="M6 25 L54 14 L68 5 L72 6 L64 16 L84 12 L88 14 L64 21 L52 30 L47 29 L52 22 L18 27 L10 31 L6 25 Z"/>
+            <path opacity="0.65" d="M0 30 Q26 26 50 22" stroke="#bae6fd" stroke-width="1.2" fill="none"/>
+          </g>
+          <g transform="translate(278,56)">
+            <path fill="#f8fafc" d="M26 42 L138 14 Q166 10 182 24 Q194 34 186 44 L22 48 Z"/>
+            <path fill="#1e3a8a" d="M138 19 Q164 17 174 26 L142 30 Z"/>
+            <path fill="#3b82f6" d="M28 40 L172 30 L176 34 L26 44 Z"/>
+            <path fill="#f59e0b" d="M24 45 L186 42 L182 46 L20 49 Z"/>
+            <path stroke="#fde047" stroke-width="2" fill="none" d="M0 54 Q110 47 206 50"/>
+          </g>
+        </svg>
+
+        <svg class="hero-globe" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <radialGradient id="globeCore" cx="38%" cy="35%" r="60%">
+              <stop offset="0%" stop-color="#67e8f9"/>
+              <stop offset="55%" stop-color="#0284c7"/>
+              <stop offset="100%" stop-color="#0f172a"/>
+            </radialGradient>
+          </defs>
+          <circle cx="50" cy="52" r="32" fill="url(#globeCore)" stroke="#7dd3fc" stroke-width="2"/>
+          <ellipse cx="50" cy="52" rx="16" ry="32" fill="none" stroke="rgba(186,230,253,0.5)" stroke-width="1.4"/>
+          <path d="M19 52h62M24 38h52M24 66h52" stroke="rgba(186,230,253,0.45)" stroke-width="1.2"/>
+          <path d="M12 62 C26 84 74 78 88 42 C72 68 30 74 16 55 Z" fill="#fbbf24" stroke="#fef08a" stroke-width="0.8"/>
+          <path fill="#ffffff" d="M62 24 L82 14 L74 34 L70 28 L60 36 L58 31 L67 24 Z"/>
+        </svg>
+
+        <div class="hero-center">
+          <div class="hero-title-top">HUMERA</div>
+          <div class="hero-title-bottom">PRO</div>
+          <div class="hero-sub">LIVE LICENSE ACTIVATION</div>
+          <div class="hero-tagline">Dream · Plan · Travel...</div>
         </div>
-        <span class="security-tag">Hardware Locked</span>
+
+        <div class="ver-pill">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#fde047" d="M3 18h18v2H3v-2Zm0-9 5 4 4-7 4 7 5-4-2 7H5L3 9Z"/>
+          </svg>
+          <span>HARDWARE LOCKED</span>
+        </div>
+      </section>
+
+      <div class="body-area">
+        <div>
+          <label class="field-label" for="licKey">
+            <span class="field-key-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path fill="#ffffff" d="M14.5 4A5.5 5.5 0 0 0 9.1 10.6L3 16.7V20h3.3l1.6-1.6v-1.9h1.9l1.4-1.4A5.5 5.5 0 1 0 14.5 4Zm1.5 4.8a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Z"/>
+              </svg>
+            </span>
+            <span class="field-label-text">License Key <span>(Full Text)</span></span>
+          </label>
+          <div class="input-shell">
+            <input
+              id="licKey"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="HUMERA-XXXX-XXXX or custom key"
+            />
+          </div>
+
+          <div class="mac-row">
+            <label class="mac-label" for="licMac">Bound Device Fingerprint</label>
+            <div class="mac-shell">
+              <input id="licMac" type="text" readonly tabindex="-1" />
+            </div>
+          </div>
+
+          <div id="status" class="status" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn btn-quit" id="btnQuit">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 16l4-4-4-4M9 12h10"/>
+            </svg>
+            <span>Quit</span>
+          </button>
+          <button type="button" class="btn btn-go" id="btnActivate">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" fill="#ffffff"/>
+              <path fill="none" stroke="#1d4ed8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m8.2 12.3 2.5 2.5 5.3-5.3"/>
+            </svg>
+            <span>Activate License</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m7 7 5 5-5 5M13 7l5 5-5 5"/>
+            </svg>
+          </button>
+        </div>
       </div>
 
-      <div class="title-block">
-        <h1>Activate Desktop Workstation</h1>
-        <p>Enter your custom or distributor license key to unlock HUMERA PRO.</p>
-      </div>
-
-      <div class="field-group">
-        <label class="field-label" for="licKey">License Key</label>
-        <input id="licKey" class="input-3d" type="text" autocomplete="off" spellcheck="false" placeholder="HUMERA-XXXX-XXXX or custom key" />
-      </div>
-
-      <div class="field-group">
-        <label class="field-label" for="licMac">Bound Device Fingerprint</label>
-        <input id="licMac" class="input-3d readonly" type="text" readonly tabindex="-1" />
-      </div>
-
-      <div class="status-box" id="status" role="status" aria-live="polite"></div>
-
-      <div class="actions">
-        <button class="btn-3d btn-quit" id="btnQuit" type="button">Quit</button>
-        <button class="btn-3d btn-activate" id="btnActivate" type="button">Activate License</button>
-      </div>
+      <svg class="bottom-scenic" viewBox="0 0 480 92" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <radialGradient id="btmGlobe" cx="35%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#67e8f9"/>
+            <stop offset="50%" stop-color="#22c55e" stop-opacity="0.72"/>
+            <stop offset="100%" stop-color="#0c4a6e"/>
+          </radialGradient>
+        </defs>
+        <circle cx="38" cy="66" r="40" fill="url(#btmGlobe)" stroke="#38bdf8" stroke-width="1.5" opacity="0.88"/>
+        <ellipse cx="38" cy="66" rx="20" ry="40" fill="none" stroke="rgba(186,230,253,0.35)" stroke-width="1.2"/>
+        <path fill="rgba(56, 189, 248, 0.22)" d="M320 92 L320 68 L328 68 L328 92 M344 92 L352 44 L356 44 L364 92 M376 92 L376 54 L388 54 L388 92 M404 92 L404 34 L409 20 L414 34 L414 92 M426 92 C426 66 448 66 448 92 M454 92 L454 48 L472 48 L472 92 Z"/>
+        <path fill="#f59e0b" opacity="0.85" d="M0 92 C110 74 220 74 340 86 C400 91 445 86 480 78 L480 92 Z"/>
+        <path fill="#38bdf8" opacity="0.45" d="M0 84 C120 94 260 68 480 88 L480 92 L0 92 Z"/>
+      </svg>
     </div>
-  </div>
 
-  <script src="./license.js"></script>
-</body>
+    <script src="./license.js"></script>
+  </body>
 </html>
