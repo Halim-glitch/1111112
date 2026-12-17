@@ -36,14 +36,14 @@ function formatPanelTitle(j) {
 }
 
 /** One-line summary like reference: BWN_KAN 53047 2S:GN 30-08 */
-function formatSummaryLine(j) {
+function formatSummaryHtml(j) {
   const from = stationCode(j.from);
   const to = stationCode(j.to);
   const train = trainNumberOnly(j.trainNo);
   const cls = String(j.class || '—').trim() || '—';
   const quota = String(j.quota || 'GN').trim() || 'GN';
   const date = formatDate(j.date);
-  return `${from}_${to}  ${train}  ${cls}:${quota}  ${date}`;
+  return `${escapeHtml(`${from}_${to} ${train} ${cls}:${quota}`)} <span class="summary-date">${escapeHtml(date)}</span>`;
 }
 
 function fillSelect(sel, items, valueKey, labelFn, selectedId) {
@@ -177,6 +177,41 @@ function trophySvgHtml() {
     '<path fill="none" stroke="#ca8a04" stroke-width="1.2" stroke-linecap="round" d="M4.5 8.5c0 2.2 1.2 3.5 2.8 3.5M19.5 8.5c0 2.2-1.2 3.5-2.8 3.5"/>' +
     '</svg>'
   );
+}
+
+function errorTriangleSvgHtml() {
+  return (
+    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<path fill="#ef4444" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" d="M12 3.2 21.4 20H2.6L12 3.2Z"/>' +
+    '<path fill="#ffffff" d="M11.1 9.5h1.8v5.2h-1.8V9.5Zm0 6.8h1.8v1.8h-1.8v-1.8Z"/>' +
+    '</svg>'
+  );
+}
+
+function renderErrorStatus(text) {
+  const statusBar = document.getElementById('statusBar');
+  if (!statusBar) return;
+  const raw = String(text || '').trim();
+  const splitIdx = raw.search(/\bdue to\b/i);
+  let bodyHtml;
+  if (splitIdx !== -1) {
+    const splitEnd = splitIdx + 6;
+    bodyHtml = `${escapeHtml(raw.slice(0, splitEnd))} <span class="status-err-accent">${escapeHtml(raw.slice(splitEnd).trim())}</span>`;
+  } else {
+    const words = raw.split(/\s+/);
+    if (words.length >= 4) {
+      const prefix = words.slice(0, -2).join(' ');
+      const tail = words.slice(-2).join(' ');
+      bodyHtml = `${escapeHtml(prefix)} <span class="status-err-accent">${escapeHtml(tail)}</span>`;
+    } else {
+      bodyHtml = `<span class="status-err-accent">${escapeHtml(raw)}</span>`;
+    }
+  }
+  statusBar.classList.remove('is-success-status');
+  statusBar.classList.add('is-error-status');
+  statusBar.innerHTML =
+    `<span class="status-err-icon">${errorTriangleSvgHtml()}</span>` +
+    `<span class="status-err-msg">${bodyHtml}</span>`;
 }
 
 function isSuccessPanelStatus(text) {
@@ -397,7 +432,7 @@ function applyInit(data) {
   const j = data.journey || {};
   const pair = data.pairIndex || 1;
   document.getElementById('panelTitle').textContent = formatPanelTitle(j);
-  document.getElementById('summaryLine').textContent = formatSummaryLine(j);
+  document.getElementById('summaryLine').innerHTML = formatSummaryHtml(j);
   updatePairButton(data);
   document.getElementById('quotaSelect').value = j.quota || 'GN';
 
@@ -489,10 +524,8 @@ function setPanelStatus(message) {
     if (/browser closed/i.test(text)) {
       const statusBar = document.getElementById('statusBar');
       if (statusBar) {
-        statusBar.classList.remove('is-success-status');
         setFinalHitAnimation(false);
-        statusBar.classList.add('is-error-status');
-        statusBar.textContent = 'browser closed';
+        renderErrorStatus('browser closed');
       }
       if (running) {
         hidePtFareProceed();
@@ -531,8 +564,12 @@ function setPanelStatus(message) {
   if (statusBar) {
     statusBar.classList.remove('is-success-status');
     setFinalHitAnimation(isFinalHitStatus(text));
-    statusBar.classList.toggle('is-error-status', isErrorPanelStatus(text));
-    statusBar.textContent = text;
+    if (isErrorPanelStatus(text)) {
+      renderErrorStatus(text);
+    } else {
+      statusBar.classList.remove('is-error-status');
+      statusBar.textContent = text;
+    }
   }
   if (running && isTerminalRunStatus(text)) {
     hidePtFareProceed();
