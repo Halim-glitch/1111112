@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff, Lock, MessageCircle, Send, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getRememberPreference, setRememberPreference, supabase } from '../lib/supabase';
-import { fetchMyProfile } from '../lib/api';
-import { ROLE_ROUTE_MAP, usernameToAuthEmail } from '../lib/types';
+import { fetchPortalSupportLinks } from '../lib/api';
+import { ROLE_ROUTE_MAP, type SupportLinks, usernameToAuthEmail } from '../lib/types';
 import { BrandLogo } from '../components/BrandLogo';
 import { SoftwareDownloadSection } from '../components/SoftwareDownloadSection';
 
@@ -18,6 +18,13 @@ export function LoginPage() {
   const [rememberSession, setRememberSession] = useState(getRememberPreference);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [supportLinks, setSupportLinks] = useState<SupportLinks>({ telegram: '', whatsapp: '' });
+
+  useEffect(() => {
+    void fetchPortalSupportLinks()
+      .then(setSupportLinks)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (session && profile && profile.is_active) {
@@ -47,25 +54,15 @@ export function LoginPage() {
         setError(signInErr.message);
         return;
       }
-      if (!data.user) {
+      if (!data.session || !data.user) {
         setError('Authentication failed: no session returned.');
         return;
       }
 
-      const verifiedProfile = await fetchMyProfile(data.user.id);
-      if (!verifiedProfile) {
-        await supabase.auth.signOut();
-        setError('Your account profile does not exist. Contact your administrator.');
-        return;
+      const verifiedProfile = await refreshProfile(data.session);
+      if (verifiedProfile && verifiedProfile.is_active) {
+        navigate(ROLE_ROUTE_MAP[verifiedProfile.role], { replace: true });
       }
-      if (!verifiedProfile.is_active) {
-        await supabase.auth.signOut();
-        setError('Your account has been disabled. Contact your administrator.');
-        return;
-      }
-
-      await refreshProfile();
-      navigate(ROLE_ROUTE_MAP[verifiedProfile.role], { replace: true });
     } catch (err) {
       setError((err as Error).message || 'Login failed.');
     } finally {
@@ -191,6 +188,47 @@ export function LoginPage() {
             {submitting ? 'Authenticating…' : 'Login to HUMERA PRO'}
           </button>
         </form>
+
+        {(supportLinks.telegram || supportLinks.whatsapp) && (
+          <div
+            style={{
+              marginTop: 18,
+              paddingTop: 14,
+              borderTop: '1px solid var(--border-glass)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              justifyContent: 'center',
+            }}
+          >
+            {supportLinks.telegram && (
+              <a
+                href={supportLinks.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <Send size={13} />
+                Telegram Channel
+                <ExternalLink size={11} />
+              </a>
+            )}
+            {supportLinks.whatsapp && (
+              <a
+                href={supportLinks.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MessageCircle size={13} />
+                WhatsApp Channel
+                <ExternalLink size={11} />
+              </a>
+            )}
+          </div>
+        )}
       </main>
 
       <SoftwareDownloadSection />

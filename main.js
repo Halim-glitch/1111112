@@ -15,7 +15,7 @@ const inputEngine = require('./input-engine');
 const chromeRunner = require('./chrome-runner');
 const directBookingHost = require('./direct-booking-host');
 const licenseGate = require('./license-gate');
-const { createLicenseProvider, uploadBookingCapture } = require('./license-api');
+const { createLicenseProvider, uploadBookingCapture, fetchPortalSupportLinks } = require('./license-api');
 const supportLinks = require('./support-links');
 const oceanUpdater = require('./ocean-updater');
 const {
@@ -792,6 +792,14 @@ function hasNewsContent(payload) {
 
 function openNewsOrMain(raw) {
   if (!isMainAppAuthorized()) return;
+  if (raw && (typeof raw.supportTelegram === 'string' || typeof raw.supportWhatsapp === 'string')) {
+    try {
+      const uiPatch = {};
+      if (typeof raw.supportTelegram === 'string') uiPatch.supportTelegram = raw.supportTelegram.trim();
+      if (typeof raw.supportWhatsapp === 'string') uiPatch.supportWhatsapp = raw.supportWhatsapp.trim();
+      profileStore.setUiState(uiPatch);
+    } catch (_) {}
+  }
   pendingNewsPayload = licenseGate.buildNewsPayload(raw);
   if (!hasNewsContent(pendingNewsPayload)) {
     pendingNewsPayload = null;
@@ -891,15 +899,15 @@ function createLicenseWindow() {
     x: bounds.x,
     y: bounds.y,
     useContentSize: true,
-    minWidth: size.minWidth || 260,
-    minHeight: size.minHeight || 168,
+    minWidth: size.minWidth || 420,
+    minHeight: size.minHeight || 380,
     resizable: false,
     maximizable: false,
     minimizable: false,
     show: false,
     autoHideMenuBar: true,
     title: 'HUMERA PRO',
-    backgroundColor: '#E4F0FC',
+    backgroundColor: '#050a14',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload-license.js'),
@@ -1392,16 +1400,24 @@ ipcMain.handle('license:refresh-about', async (event) => {
 
 ipcMain.handle('app:open-support-link', async (_e, kind) => {
   const key = String(kind || '').toLowerCase();
-  const url =
-    key === 'telegram'
-      ? supportLinks.TELEGRAM
-      : key === 'whatsapp'
-        ? supportLinks.WHATSAPP_CHANNEL
-        : '';
-  if (!url) return { ok: false, reason: 'unknown' };
+  if (key !== 'telegram' && key !== 'whatsapp') {
+    return { ok: false, reason: 'unknown' };
+  }
+  let liveUrl = '';
+  try {
+    const live = await fetchPortalSupportLinks();
+    liveUrl = key === 'telegram' ? live.telegram : live.whatsapp;
+  } catch (_) {}
+  const uiState = (() => {
+    try { return profileStore.getUiState() || {}; } catch (_) { return {}; }
+  })();
+  const cachedUrl = key === 'telegram' ? uiState.supportTelegram : uiState.supportWhatsapp;
+  const fallbackUrl = key === 'telegram' ? supportLinks.TELEGRAM : supportLinks.WHATSAPP_CHANNEL;
+  const url = String(liveUrl || cachedUrl || fallbackUrl || '').trim();
+  if (!/^https?:\/\//i.test(url)) return { ok: false, reason: 'unknown' };
   try {
     await shell.openExternal(url);
-    return { ok: true };
+    return { ok: true, url };
   } catch (err) {
     return { ok: false, reason: err.message || String(err) };
   }

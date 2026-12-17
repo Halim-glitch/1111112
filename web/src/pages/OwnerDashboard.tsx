@@ -45,6 +45,7 @@ import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 import { OwnerBroadcastsPanel } from '../components/OwnerBroadcastsPanel';
+import { BlockUserModal } from '../components/BlockUserModal';
 
 export function OwnerDashboard() {
   const { profile } = useAuth();
@@ -64,6 +65,7 @@ export function OwnerDashboard() {
   const [showCreateAdmin, setShowCreateAdmin] = useState(false);
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
+  const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
   const [ownerPoolInput, setOwnerPoolInput] = useState('');
 
   // Release form
@@ -408,7 +410,12 @@ export function OwnerDashboard() {
                           <td>{u.full_name}</td>
                           <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[u.role]}</span></td>
                           <td>{u.available_quota} / {u.quota_limit}</td>
-                          <td><span className={`pill ${u.is_active ? 'pill-ok' : 'pill-danger'}`}>{u.is_active ? 'Active' : 'Disabled'}</span></td>
+                          <td>
+                            <span className={`pill ${u.is_active ? 'pill-ok' : 'pill-danger'}`}>{u.is_active ? 'Active' : 'Blocked'}</span>
+                            {!u.is_active && u.blocked_reason && (
+                              <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4 }}>{u.blocked_reason}</div>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -479,7 +486,12 @@ export function OwnerDashboard() {
                       <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[m.role]}</span></td>
                       <td>{m.available_quota} / {m.quota_limit}</td>
                       <td>{m.keys_generated}</td>
-                      <td><span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Disabled'}</span></td>
+                      <td>
+                        <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>{m.is_active ? 'Active' : 'Blocked'}</span>
+                        {!m.is_active && m.blocked_reason && (
+                          <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 210 }}>{m.blocked_reason}</div>
+                        )}
+                      </td>
                       <td>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {m.parent_id === profile?.id && (
@@ -500,9 +512,18 @@ export function OwnerDashboard() {
                           <button
                             type="button"
                             className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
-                            onClick={() => void toggleUserActive(m.id, !m.is_active, 'Owner toggle').then(loadData)}
+                            onClick={() => {
+                              if (m.is_active) {
+                                setBlockTarget(m);
+                              } else {
+                                void toggleUserActive(m.id, true, 'Unblocked by Owner').then(() => {
+                                  setNotice(`Unblocked @${formatUsername(m.email)} & branch.`);
+                                  return loadData();
+                                });
+                              }
+                            }}
                           >
-                            {m.is_active ? 'Disable' : 'Enable'}
+                            {m.is_active ? 'Block' : 'Unblock'}
                           </button>
                         </div>
                       </td>
@@ -760,6 +781,18 @@ export function OwnerDashboard() {
           target={passwordTarget}
           onClose={() => setPasswordTarget(null)}
           onReset={(uname) => setNotice(`Password updated for user "${uname}".`)}
+        />
+      )}
+
+      {blockTarget && (
+        <BlockUserModal
+          target={blockTarget}
+          onClose={() => setBlockTarget(null)}
+          onConfirm={async (reason) => {
+            await toggleUserActive(blockTarget.id, false, reason);
+            setNotice(`Blocked @${formatUsername(blockTarget.email)} & downline branch: ${reason}`);
+            await loadData();
+          }}
         />
       )}
     </DashboardShell>

@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, IndianRupee, Megaphone, Send } from 'lucide-react';
+import { Bell, IndianRupee, Link2, Megaphone, Send, Sliders } from 'lucide-react';
 import {
   fetchPortalNotifications,
   fetchRolePaymentRates,
+  fetchSystemSettings,
+  fetchUserPaymentRates,
   saveRolePaymentRates,
   sendPortalNotification,
+  setUserPaymentRate,
   togglePortalNotification,
   updateSystemSetting,
 } from '../lib/api';
@@ -14,6 +17,7 @@ import {
   type PortalNotification,
   ROLE_LABEL_MAP,
   type RolePaymentRate,
+  type UserPaymentRate,
 } from '../lib/types';
 
 export function OwnerBroadcastsPanel({
@@ -26,8 +30,25 @@ export function OwnerBroadcastsPanel({
   onChanged: () => Promise<void> | void;
 }) {
   const [rates, setRates] = useState<RolePaymentRate[]>([]);
+  const [userRates, setUserRates] = useState<UserPaymentRate[]>([]);
+  const [selectedRateUserId, setSelectedRateUserId] = useState('');
+  const [userRateValue, setUserRateValue] = useState('');
+  const [userRateCurrency, setUserRateCurrency] = useState('INR');
+  const [userRateCycle, setUserRateCycle] = useState<'per_key' | 'monthly' | 'custom'>('per_key');
+  const [userRateNotes, setUserRateNotes] = useState('');
+  const [savingUserRate, setSavingUserRate] = useState(false);
+
   const [broadcastRateNotice, setBroadcastRateNotice] = useState(true);
   const [savingRates, setSavingRates] = useState(false);
+
+  // Demo keys toggle + duration + 30-day cap + support links
+  const [demoEnabled, setDemoEnabled] = useState(true);
+  const [demoDays, setDemoDays] = useState(2);
+  const [maxDownlineDays, setMaxDownlineDays] = useState(30);
+  const [savingRules, setSavingRules] = useState(false);
+  const [telegramUrl, setTelegramUrl] = useState('');
+  const [whatsappUrl, setWhatsappUrl] = useState('');
+  const [savingLinks, setSavingLinks] = useState(false);
 
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [nType, setNType] = useState<PortalNotification['notification_type']>('due_reminder');
@@ -50,9 +71,21 @@ export function OwnerBroadcastsPanel({
 
   const loadPanel = useCallback(async () => {
     try {
-      const [r, n] = await Promise.all([fetchRolePaymentRates(), fetchPortalNotifications(false)]);
+      const [r, ur, n, cfg] = await Promise.all([
+        fetchRolePaymentRates(),
+        fetchUserPaymentRates(),
+        fetchPortalNotifications(false),
+        fetchSystemSettings(),
+      ]);
       setRates(r);
+      setUserRates(ur);
       setNotifications(n);
+      const getVal = (k: string) => cfg.find((s) => s.key === k)?.value;
+      setDemoEnabled(Boolean(getVal('demo_keys_enabled')));
+      setDemoDays(Math.min(30, Math.max(1, Number(getVal('demo_key_duration_days') ?? 2) || 2)));
+      setMaxDownlineDays(Math.min(30, Math.max(1, Number(getVal('max_downline_duration_days') ?? 30) || 30)));
+      setTelegramUrl(String(getVal('support_telegram_url') ?? ''));
+      setWhatsappUrl(String(getVal('support_whatsapp_url') ?? ''));
     } catch (err) {
       setErrorMsg((err as Error).message || 'Could not load rates & notifications.');
     }
@@ -87,19 +120,89 @@ export function OwnerBroadcastsPanel({
       await saveRolePaymentRates(
         rates.map((r) => ({
           target_role: r.target_role,
-          rate_per_key: Number(r.rate_per_key) || 0,
+          rate_per_key: r.rate_per_key === null || r.rate_per_key === undefined || Number.isNaN(Number(r.rate_per_key))
+            ? null
+            : Number(r.rate_per_key),
           currency: r.currency || 'INR',
           billing_cycle: r.billing_cycle || 'per_key',
           notes: r.notes || '',
         })),
         broadcastRateNotice,
       );
-      setStatusMsg('Role payment rates saved and pushed.');
+      setStatusMsg('Role-isolated payment rates saved cleanly.');
       await Promise.all([loadPanel(), onChanged()]);
     } catch (err) {
       setErrorMsg((err as Error).message);
     } finally {
       setSavingRates(false);
+    }
+  };
+
+  const handleSaveUserRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRateUserId) return;
+    setSavingUserRate(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const parsed = userRateValue.trim() === '' ? null : Number(userRateValue);
+      await setUserPaymentRate({
+        userId: selectedRateUserId,
+        ratePerKey: parsed,
+        currency: userRateCurrency,
+        billingCycle: userRateCycle,
+        notes: userRateNotes,
+        broadcastNotice: parsed !== null,
+      });
+      setStatusMsg('Individual user rate updated (isolated to selected user only).');
+      await Promise.all([loadPanel(), onChanged()]);
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setSavingUserRate(false);
+    }
+  };
+
+  const handleSaveDemoAndCap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRules(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const cappedMax = Math.min(30, Math.max(1, Number(maxDownlineDays) || 30));
+      const cappedDemo = Math.min(30, Math.max(1, Number(demoDays) || 2));
+      await Promise.all([
+        updateSystemSetting('demo_keys_enabled', demoEnabled),
+        updateSystemSetting('demo_key_duration_days', cappedDemo),
+        updateSystemSetting('max_downline_duration_days', cappedMax),
+      ]);
+      setDemoDays(cappedDemo);
+      setMaxDownlineDays(cappedMax);
+      setStatusMsg(`Demo keys ${demoEnabled ? 'ENABLED' : 'DISABLED'} (${cappedDemo}d, 10 serial batch) & non-Owner cap set to ${cappedMax} days.`);
+      await Promise.all([loadPanel(), onChanged()]);
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setSavingRules(false);
+    }
+  };
+
+  const handleSaveSupportLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingLinks(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await Promise.all([
+        updateSystemSetting('support_telegram_url', telegramUrl.trim()),
+        updateSystemSetting('support_whatsapp_url', whatsappUrl.trim()),
+      ]);
+      setStatusMsg('Telegram & WhatsApp channel links updated across portal and desktop.');
+      await Promise.all([loadPanel(), onChanged()]);
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setSavingLinks(false);
     }
   };
 
@@ -194,8 +297,13 @@ export function OwnerBroadcastsPanel({
                         min={0}
                         step="0.01"
                         style={{ maxWidth: 120 }}
-                        value={r.rate_per_key}
-                        onChange={(e) => updateRateField(r.target_role, { rate_per_key: Number(e.target.value) || 0 })}
+                        placeholder="Not set"
+                        value={r.rate_per_key === null || r.rate_per_key === undefined ? '' : r.rate_per_key}
+                        onChange={(e) =>
+                          updateRateField(r.target_role, {
+                            rate_per_key: e.target.value === '' ? null : Number(e.target.value),
+                          })
+                        }
                       />
                     </td>
                     <td>
@@ -242,7 +350,7 @@ export function OwnerBroadcastsPanel({
                 checked={broadcastRateNotice}
                 onChange={(e) => setBroadcastRateNotice(e.target.checked)}
               />
-              Push live rate update alert banner to downline portals
+              Push isolated rate notice ONLY to each updated role (no cross-role leakage)
             </label>
             <button type="submit" className="btn btn-primary" disabled={savingRates}>
               <Send size={14} />
@@ -250,7 +358,169 @@ export function OwnerBroadcastsPanel({
             </button>
           </div>
         </form>
+
+        <hr style={{ borderColor: 'var(--border-glass)', margin: '18px 0' }} />
+
+        <h3 style={{ margin: '0 0 6px', fontSize: 14.5, fontWeight: 700 }}>
+          Individual Account Rate Override (Strict User Isolation)
+        </h3>
+        <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-secondary)' }}>
+          Set a rate for one specific Admin, Master, Super Seller, or Seller without showing it to any other user or role. Leave Rate blank to fall back to role rate.
+        </p>
+
+        <form
+          onSubmit={handleSaveUserRate}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, alignItems: 'end' }}
+        >
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>User</label>
+            <select
+              className="input-field"
+              value={selectedRateUserId}
+              onChange={(e) => {
+                const uid = e.target.value;
+                setSelectedRateUserId(uid);
+                const existing = userRates.find((x) => x.user_id === uid);
+                setUserRateValue(existing?.rate_per_key != null ? String(existing.rate_per_key) : '');
+                setUserRateCurrency(existing?.currency || 'INR');
+                setUserRateCycle(existing?.billing_cycle || 'per_key');
+                setUserRateNotes(existing?.notes || '');
+              }}
+            >
+              <option value="">Select user…</option>
+              {nonOwnerMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  @{formatUsername(m.email)} ({ROLE_LABEL_MAP[m.role]})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Rate</label>
+            <input
+              className="input-field"
+              type="number"
+              min={0}
+              step="0.01"
+              placeholder="Blank = clear"
+              value={userRateValue}
+              onChange={(e) => setUserRateValue(e.target.value)}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Currency</label>
+            <input className="input-field" value={userRateCurrency} onChange={(e) => setUserRateCurrency(e.target.value)} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Billing</label>
+            <select className="input-field" value={userRateCycle} onChange={(e) => setUserRateCycle(e.target.value as 'per_key' | 'monthly' | 'custom')}>
+              <option value="per_key">Per Key</option>
+              <option value="monthly">Monthly</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Notes</label>
+            <input className="input-field" placeholder="Optional note" value={userRateNotes} onChange={(e) => setUserRateNotes(e.target.value)} />
+          </div>
+          <button type="submit" className="btn btn-secondary" disabled={!selectedRateUserId || savingUserRate}>
+            {savingUserRate ? 'Saving…' : 'Set User Rate'}
+          </button>
+        </form>
       </section>
+
+      {/* Demo Keys Master Switch + 30-Day Cap + Owner Channel Links */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
+        <section className="glass-card" style={{ padding: 18 }}>
+          <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Sliders size={17} color="var(--cyan)" />
+            Demo Keys &amp; Downline Duration Cap
+          </h2>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            Control the 10-serial Demo Keys batch option and maximum days allowed for downline roles (max 30 days).
+          </p>
+          <form onSubmit={handleSaveDemoAndCap} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+              <input type="checkbox" checked={demoEnabled} onChange={(e) => setDemoEnabled(e.target.checked)} />
+              Enable Demo Keys Generator (10 Serial Batch) across roles
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Demo Duration (Days)
+                </label>
+                <input
+                  className="input-field"
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={demoDays}
+                  onChange={(e) => setDemoDays(Number(e.target.value) || 2)}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Downline Max Cap (1–30 Days)
+                </label>
+                <input
+                  className="input-field"
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={maxDownlineDays}
+                  onChange={(e) => setMaxDownlineDays(Math.min(30, Number(e.target.value) || 30))}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn-primary" disabled={savingRules}>
+                {savingRules ? 'Saving…' : 'Save Key Rules'}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section className="glass-card" style={{ padding: 18 }}>
+          <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Link2 size={17} color="var(--cyan)" />
+            Telegram &amp; WhatsApp Channel Links
+          </h2>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            Official links displayed on the login portal, dashboards, and desktop software.
+          </p>
+          <form onSubmit={handleSaveSupportLinks} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                Telegram Channel / Group URL
+              </label>
+              <input
+                className="input-field"
+                type="url"
+                value={telegramUrl}
+                onChange={(e) => setTelegramUrl(e.target.value)}
+                placeholder="https://t.me/your_channel"
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                WhatsApp Channel / Group URL
+              </label>
+              <input
+                className="input-field"
+                type="url"
+                value={whatsappUrl}
+                onChange={(e) => setWhatsappUrl(e.target.value)}
+                placeholder="https://whatsapp.com/channel/..."
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn-primary" disabled={savingLinks}>
+                {savingLinks ? 'Saving…' : 'Save Channel Links'}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
 
       {/* 2. Payment Due Reminders & Alerts */}
       <section className="glass-card" style={{ padding: 18 }}>

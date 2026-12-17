@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Bell, IndianRupee, KeyRound, TriangleAlert } from 'lucide-react';
+import { Bell, ExternalLink, IndianRupee, KeyRound, MessageCircle, Send, TriangleAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { fetchPortalNotifications, fetchRolePaymentRates } from '../lib/api';
-import type { PortalNotification, RolePaymentRate } from '../lib/types';
+import {
+  fetchPortalNotifications,
+  fetchPortalSupportLinks,
+  fetchRolePaymentRates,
+  fetchUserPaymentRates,
+} from '../lib/api';
+import type { PortalNotification, RolePaymentRate, SupportLinks, UserPaymentRate } from '../lib/types';
 
 export function PortalNotificationBanner({
   summaryStats,
@@ -15,20 +20,26 @@ export function PortalNotificationBanner({
 }) {
   const { profile } = useAuth();
   const [rates, setRates] = useState<RolePaymentRate[]>([]);
+  const [userRate, setUserRate] = useState<UserPaymentRate | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
+  const [supportLinks, setSupportLinks] = useState<SupportLinks>({ telegram: '', whatsapp: '' });
 
   useEffect(() => {
     if (!profile) return;
     let alive = true;
     (async () => {
       try {
-        const [rList, nList] = await Promise.all([
+        const [rList, uList, nList, sLinks] = await Promise.all([
           fetchRolePaymentRates().catch(() => []),
+          profile.role !== 'owner' ? fetchUserPaymentRates(profile.id).catch(() => []) : Promise.resolve([]),
           fetchPortalNotifications(true).catch(() => []),
+          fetchPortalSupportLinks().catch(() => ({ telegram: '', whatsapp: '' })),
         ]);
         if (!alive) return;
         setRates(rList);
+        setUserRate(uList[0] ?? null);
         setNotifications(nList);
+        setSupportLinks(sLinks);
       } catch {
         // non-blocking banner
       }
@@ -40,21 +51,34 @@ export function PortalNotificationBanner({
 
   if (!profile) return null;
 
-  const myRate =
+  const roleRate =
     profile.role !== 'owner'
       ? rates.find((r) => r.target_role === profile.role) ?? null
       : null;
 
+  const effectiveRate =
+    profile.role !== 'owner'
+      ? userRate && userRate.rate_per_key !== null && userRate.rate_per_key !== undefined
+        ? userRate
+        : roleRate && roleRate.rate_per_key !== null && roleRate.rate_per_key !== undefined
+          ? roleRate
+          : null
+      : null;
+
+  const hasRate = Boolean(effectiveRate && effectiveRate.rate_per_key !== null);
+  const hasLinks = Boolean(supportLinks.telegram || supportLinks.whatsapp);
+
   const hasContent =
     Boolean(summaryStats) ||
-    Boolean(myRate && Number(myRate.rate_per_key) > 0) ||
+    hasRate ||
+    hasLinks ||
     notifications.length > 0;
 
   if (!hasContent) return null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
-      {(summaryStats || myRate) && (
+      {(summaryStats || hasRate || hasLinks) && (
         <div
           className="glass-card"
           style={{
@@ -83,17 +107,41 @@ export function PortalNotificationBanner({
             )}
           </div>
 
-          {myRate && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-              <span className="pill pill-warn">
-                <IndianRupee size={12} />
-                Your Rate: {myRate.currency} {Number(myRate.rate_per_key).toFixed(2)} ({myRate.billing_cycle.replace('_', ' ')})
-              </span>
-              {myRate.notes && (
-                <span style={{ color: 'var(--text-secondary)', fontSize: 11.5 }}>{myRate.notes}</span>
-              )}
-            </div>
-          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+            {effectiveRate && effectiveRate.rate_per_key !== null && (
+              <>
+                <span className="pill pill-warn">
+                  <IndianRupee size={12} />
+                  Your Rate: {effectiveRate.currency} {Number(effectiveRate.rate_per_key).toFixed(2)} ({effectiveRate.billing_cycle.replace('_', ' ')})
+                </span>
+                {effectiveRate.notes && (
+                  <span style={{ color: 'var(--text-secondary)', fontSize: 11.5 }}>{effectiveRate.notes}</span>
+                )}
+              </>
+            )}
+            {supportLinks.telegram && (
+              <a
+                href={supportLinks.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <Send size={12} /> Telegram <ExternalLink size={10} />
+              </a>
+            )}
+            {supportLinks.whatsapp && (
+              <a
+                href={supportLinks.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MessageCircle size={12} /> WhatsApp <ExternalLink size={10} />
+              </a>
+            )}
+          </div>
         </div>
       )}
 

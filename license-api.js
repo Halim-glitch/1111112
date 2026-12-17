@@ -626,9 +626,35 @@ async function uploadBookingCapture(input = {}, opts = {}) {
   }
 }
 
+async function fetchPortalSupportLinks(options = {}) {
+  const baseUrl = String(options.supabaseUrl || process.env.HUMERA_SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+  const anonKey = String(options.supabaseAnonKey || process.env.HUMERA_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY).trim();
+  const res = await request(`${baseUrl}/rest/v1/rpc/get_portal_support_links`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'apikey': anonKey,
+      'Authorization': `Bearer ${anonKey}`,
+    },
+    body: '{}',
+    maxRedirections: 0,
+    headersTimeout: 4000,
+    bodyTimeout: 4000,
+  });
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw new Error(`HTTP ${res.statusCode}`);
+  }
+  const data = await res.body.json();
+  return {
+    telegram: typeof data?.telegram === 'string' ? data.telegram.trim() : '',
+    whatsapp: typeof data?.whatsapp === 'string' ? data.whatsapp.trim() : '',
+  };
+}
+
 module.exports = {
   createLicenseProvider,
   verifySignedLease,
   uploadBookingCapture,
+  fetchPortalSupportLinks,
   HUMERA_LICENSE_PUBLIC_KEY_PEM,
 };

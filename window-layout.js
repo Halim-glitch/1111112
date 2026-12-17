@@ -13,7 +13,7 @@ const LAYOUT = {
   ticketPanel: { width: 288, height: 182, minWidth: 260, minHeight: 168, gap: 8 },
   /** Floating QR above ticket panel — room for route + amount footer */
   qrPopup: { width: 280, height: 332 },
-  license: { width: 280, height: 168, minWidth: 260, minHeight: 168 },
+  license: { width: 470, height: 470, minWidth: 430, minHeight: 440 },
   news: { width: 984, height: 680, minWidth: 864, minHeight: 560 },
   trainResults: { width: 840, height: 540, minWidth: 680, minHeight: 440 },
   irctcElectron: { width: 400, height: 540, minWidth: 360, minHeight: 480 },

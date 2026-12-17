@@ -27,6 +27,7 @@ import { HierarchyTree } from '../components/HierarchyTree';
 import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
+import { BlockUserModal } from '../components/BlockUserModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 
@@ -54,6 +55,7 @@ export function BranchDashboardView({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
+  const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -93,8 +95,13 @@ export function BranchDashboardView({
   ];
 
   const handleToggleUser = async (member: MemberBreakdown) => {
+    if (member.is_active) {
+      setBlockTarget(member);
+      return;
+    }
     try {
-      await toggleUserActive(member.id, !member.is_active, `Toggled by ${ROLE_LABEL_MAP[role]}`);
+      await toggleUserActive(member.id, true, `Unblocked by ${ROLE_LABEL_MAP[role]}`);
+      setNotice(`Account @${formatUsername(member.email)} and its downline access restored.`);
       await loadData();
     } catch (err) {
       setError((err as Error).message);
@@ -206,8 +213,13 @@ export function BranchDashboardView({
                         <td>{m.active_keys}</td>
                         <td>
                           <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>
-                            {m.is_active ? 'Active' : 'Disabled'}
+                            {m.is_active ? 'Active' : 'Blocked'}
                           </span>
+                          {!m.is_active && m.blocked_reason && (
+                            <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 200 }}>
+                              {m.blocked_reason}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -271,8 +283,13 @@ export function BranchDashboardView({
                         <td style={{ color: 'var(--cyan)', fontWeight: 700 }}>{m.available_quota}</td>
                         <td>
                           <span className={`pill ${m.is_active ? 'pill-ok' : 'pill-danger'}`}>
-                            {m.is_active ? 'Active' : 'Disabled'}
+                            {m.is_active ? 'Active' : 'Blocked'}
                           </span>
+                          {!m.is_active && m.blocked_reason && (
+                            <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4, maxWidth: 200 }}>
+                              {m.blocked_reason}
+                            </div>
+                          )}
                         </td>
                         <td>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -296,7 +313,7 @@ export function BranchDashboardView({
                               className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-primary'}`}
                               onClick={() => void handleToggleUser(m)}
                             >
-                              {m.is_active ? 'Disable' : 'Enable'}
+                              {m.is_active ? 'Block' : 'Unblock'}
                             </button>
                           </div>
                         </td>
@@ -465,6 +482,18 @@ export function BranchDashboardView({
           target={passwordTarget}
           onClose={() => setPasswordTarget(null)}
           onReset={(uname) => setNotice(`Password updated for user "${uname}".`)}
+        />
+      )}
+
+      {blockTarget && (
+        <BlockUserModal
+          target={blockTarget}
+          onClose={() => setBlockTarget(null)}
+          onConfirm={async (reason) => {
+            await toggleUserActive(blockTarget.id, false, reason);
+            setNotice(`Blocked @${formatUsername(blockTarget.email)} & downline branch: ${reason}`);
+            await loadData();
+          }}
         />
       )}
     </DashboardShell>

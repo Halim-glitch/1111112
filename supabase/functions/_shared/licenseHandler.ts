@@ -166,6 +166,16 @@ export async function handleLicenseRequest(
   if (ok && result.News !== undefined) {
     responseBody.News = result.News;
   }
+  if (ok) {
+    const supportTelegram = typeof result.supportTelegram === 'string' ? result.supportTelegram : '';
+    const supportWhatsapp = typeof result.supportWhatsapp === 'string' ? result.supportWhatsapp : '';
+    responseBody.supportTelegram = supportTelegram;
+    responseBody.supportWhatsapp = supportWhatsapp;
+    responseBody.supportLinks = {
+      telegram: supportTelegram,
+      whatsapp: supportWhatsapp,
+    };
+  }
 
   const httpStatus = ok ? 200 : code === 'REPLAY_DETECTED' ? 409 : result.rejected ? 403 : 400;
   return jsonResponse(req, responseBody, httpStatus);

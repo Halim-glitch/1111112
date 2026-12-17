@@ -8,6 +8,8 @@ export interface Profile {
   role: AppRole;
   parent_id: string | null;
   is_active: boolean;
+  blocked_reason?: string | null;
+  cascade_blocked_by?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +24,7 @@ export interface QuotaAccount {
 export interface LicenseKey {
   id: string;
   key_prefix: string;
+  full_key?: string | null;
   key_name?: string | null;
   created_by: string;
   assigned_to: string;
@@ -37,6 +40,8 @@ export interface LicenseKey {
   activation_count: number;
   revoked_at: string | null;
   revoked_reason: string | null;
+  is_demo?: boolean;
+  demo_batch_id?: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -96,6 +101,8 @@ export interface MemberBreakdown {
   role: AppRole;
   parent_id: string | null;
   is_active: boolean;
+  blocked_reason?: string | null;
+  cascade_blocked_by?: string | null;
   created_at: string;
   quota_limit: number;
   consumed: number;
@@ -150,11 +157,32 @@ export interface BranchAnalytics {
 
 export interface RolePaymentRate {
   target_role: Exclude<AppRole, 'owner'>;
-  rate_per_key: number;
+  rate_per_key: number | null;
   currency: string;
   billing_cycle: 'per_key' | 'monthly' | 'custom';
   notes: string;
   updated_at: string;
+}
+
+export interface UserPaymentRate {
+  user_id: string;
+  rate_per_key: number | null;
+  currency: string;
+  billing_cycle: 'per_key' | 'monthly' | 'custom';
+  notes: string;
+  updated_at: string;
+}
+
+export interface PortalRulesConfig {
+  maxDownlineDurationDays: number;
+  demoKeysEnabled: boolean;
+  demoKeyDurationDays: number;
+  allowSellerDeviceReset: boolean;
+}
+
+export interface SupportLinks {
+  telegram: string;
+  whatsapp: string;
 }
 
 export interface PortalNotification {

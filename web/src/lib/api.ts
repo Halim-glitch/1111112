@@ -7,9 +7,38 @@ import type {
   LicenseKey,
   OwnerAnalytics,
   PortalNotification,
+  PortalRulesConfig,
   Profile,
   RolePaymentRate,
+  SupportLinks,
+  UserPaymentRate,
 } from './types';
+
+export interface MyAccountStatus {
+  found: boolean;
+  id?: string;
+  email?: string;
+  role?: Profile['role'];
+  is_active?: boolean;
+  blocked?: boolean;
+  blocked_reason?: string | null;
+}
+
+export async function fetchMyAccountStatus(): Promise<MyAccountStatus> {
+  const { data, error } = await supabase.rpc('get_my_account_status');
+  if (error) throw error;
+  return (data ?? { found: false }) as MyAccountStatus;
+}
+
+export async function fetchPortalSupportLinks(): Promise<SupportLinks> {
+  const { data, error } = await supabase.rpc('get_portal_support_links');
+  if (error) throw error;
+  const obj = (data ?? {}) as Partial<SupportLinks>;
+  return {
+    telegram: typeof obj.telegram === 'string' ? obj.telegram : '',
+    whatsapp: typeof obj.whatsapp === 'string' ? obj.whatsapp : '',
+  };
+}
 
 export async function fetchLatestRelease(channel = 'stable'): Promise<AppRelease | null> {
   const { data, error } = await supabase.rpc('get_latest_release', { p_channel: channel });
@@ -130,16 +159,16 @@ export async function fetchAccessibleLicenses(): Promise<LicenseKey[]> {
   return (data ?? []) as LicenseKey[];
 }
 
-export async function checkKeyNameAvailable(keyName: string): Promise<{
-  available: boolean;
-  clean_name: string;
-  reason?: string;
-}> {
-  const { data, error } = await supabase.rpc('check_license_key_name_available', {
-    p_key_name: keyName,
+export async function checkCustomLicenseKeyAvailable(input: {
+  customKey?: string | null;
+  keyName?: string | null;
+}): Promise<{ available: boolean; reason?: string }> {
+  const { data, error } = await supabase.rpc('check_license_key_available', {
+    p_custom_key: input.customKey?.trim() || null,
+    p_key_name: input.keyName?.trim() || null,
   });
   if (error) throw error;
-  return data as { available: boolean; clean_name: string; reason?: string };
+  return data as { available: boolean; reason?: string };
 }
 
 export async function generateLicenseKey(input: {
@@ -148,6 +177,7 @@ export async function generateLicenseKey(input: {
   startsOnActivation?: boolean;
   maxDevices?: number;
   keyName?: string | null;
+  customKey?: string | null;
 }) {
   const { data, error } = await supabase.rpc('generate_license_key', {
     p_duration_days: input.durationDays,
@@ -156,11 +186,13 @@ export async function generateLicenseKey(input: {
     p_max_devices: input.maxDevices ?? 1,
     p_metadata: {},
     p_key_name: input.keyName?.trim() || null,
+    p_custom_key: input.customKey?.trim() || null,
   });
   if (error) throw error;
   return data as {
     id: string;
     license_key: string;
+    full_key?: string;
     key_prefix: string;
     key_name?: string | null;
     status: string;
@@ -169,6 +201,49 @@ export async function generateLicenseKey(input: {
     assigned_to: string;
     remaining_quota: number;
   };
+}
+
+export async function generateDemoKeysBatch(batchLabel: string, assignedTo?: string | null) {
+  const { data, error } = await supabase.rpc('generate_demo_keys_batch', {
+    p_batch_label: batchLabel.trim() || 'DEMO',
+    p_assigned_to: assignedTo || null,
+  });
+  if (error) throw error;
+  return data as {
+    ok: boolean;
+    batch_id: string;
+    duration_days: number;
+    remaining_quota: number;
+    keys: Array<{ id: string; serial: number; license_key: string; duration_days: number }>;
+  };
+}
+
+export async function ownerUnblockLicenseKey(licenseId: string, reason = '') {
+  const { data, error } = await supabase.rpc('owner_unblock_license_key', {
+    p_license_id: licenseId,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function ownerAdjustLicenseDuration(licenseId: string, newDurationDays: number, reason = '') {
+  const { data, error } = await supabase.rpc('owner_adjust_license_duration', {
+    p_license_id: licenseId,
+    p_new_duration_days: newDurationDays,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function ownerDeleteLicenseKey(licenseId: string, reason = '') {
+  const { data, error } = await supabase.rpc('owner_delete_license_key', {
+    p_license_id: licenseId,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function publishLicenseKey(licenseId: string) {
@@ -416,6 +491,17 @@ export async function fetchQuotaLogs() {
   }>;
 }
 
+export async function fetchPortalRulesConfig(): Promise<PortalRulesConfig> {
+  const rows = await fetchSystemSettings();
+  const findVal = (k: string) => rows.find((r) => r.key === k)?.value;
+  return {
+    maxDownlineDurationDays: Math.min(30, Math.max(1, Number(findVal('max_downline_duration_days') ?? 30) || 30)),
+    demoKeysEnabled: Boolean(findVal('demo_keys_enabled')),
+    demoKeyDurationDays: Math.min(30, Math.max(1, Number(findVal('demo_key_duration_days') ?? 2) || 2)),
+    allowSellerDeviceReset: Boolean(findVal('allow_seller_device_reset')),
+  };
+}
+
 export async function fetchRolePaymentRates(): Promise<RolePaymentRate[]> {
   const { data, error } = await supabase
     .from('role_payment_rates')
@@ -425,10 +511,38 @@ export async function fetchRolePaymentRates(): Promise<RolePaymentRate[]> {
   return (data ?? []) as RolePaymentRate[];
 }
 
+export async function fetchUserPaymentRates(userId?: string): Promise<UserPaymentRate[]> {
+  let query = supabase.from('user_payment_rates').select('*');
+  if (userId) query = query.eq('user_id', userId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as UserPaymentRate[];
+}
+
+export async function setUserPaymentRate(input: {
+  userId: string;
+  ratePerKey: number | null;
+  currency?: string;
+  billingCycle?: string;
+  notes?: string;
+  broadcastNotice?: boolean;
+}) {
+  const { data, error } = await supabase.rpc('set_user_payment_rate', {
+    p_user_id: input.userId,
+    p_rate_per_key: input.ratePerKey,
+    p_currency: input.currency || 'INR',
+    p_billing_cycle: input.billingCycle || 'per_key',
+    p_notes: input.notes || '',
+    p_broadcast_notice: input.broadcastNotice ?? true,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function saveRolePaymentRates(
   rates: Array<{
     target_role: string;
-    rate_per_key: number;
+    rate_per_key: number | null;
     currency?: string;
     billing_cycle?: string;
     notes?: string;

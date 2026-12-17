@@ -1,27 +1,43 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
+  CalendarClock,
   Check,
   Copy,
   FileImage,
   History,
   KeyRound,
+  Layers,
   RotateCcw,
   Search,
   Send,
   ShieldAlert,
+  Trash2,
+  Unlock,
 } from 'lucide-react';
 import {
   blockLicenseKey,
-  checkKeyNameAvailable,
+  checkCustomLicenseKeyAvailable,
+  fetchPortalRulesConfig,
+  generateDemoKeysBatch,
   generateLicenseKey,
+  ownerAdjustLicenseDuration,
+  ownerDeleteLicenseKey,
+  ownerUnblockLicenseKey,
   publishLicenseKey,
   requestDeviceReset,
   resetDeviceBinding,
   revokeLicenseKey,
   transferLicenseKey,
 } from '../lib/api';
-import { formatUsername, type AppRole, type LicenseKey, type LicenseStatus, type MemberBreakdown } from '../lib/types';
+import {
+  formatUsername,
+  type AppRole,
+  type LicenseKey,
+  type LicenseStatus,
+  type MemberBreakdown,
+  type PortalRulesConfig,
+} from '../lib/types';
 import { EvidenceModal } from './EvidenceModal';
 import { KeyLogsModal } from './KeyLogsModal';
 
@@ -67,15 +83,29 @@ export function LicenseManagementPanel({
   onChanged: () => Promise<void> | void;
   allowSellerDirectReset?: boolean;
 }) {
+  const [rules, setRules] = useState<PortalRulesConfig>({
+    maxDownlineDurationDays: 30,
+    demoKeysEnabled: false,
+    demoKeyDurationDays: 2,
+    allowSellerDeviceReset: false,
+  });
+
   const [durationDays, setDurationDays] = useState(30);
+  const [customKey, setCustomKey] = useState('');
   const [keyName, setKeyName] = useState('');
-  const [nameStatus, setNameStatus] = useState<{ checking: boolean; available: boolean; message: string } | null>(null);
+  const [keyAvailStatus, setKeyAvailStatus] = useState<{ checking: boolean; available: boolean; message: string } | null>(null);
   const [startsOnActivation, setStartsOnActivation] = useState(true);
   const [assignedTo, setAssignedTo] = useState('');
   const [generating, setGenerating] = useState(false);
   const [latestGenerated, setLatestGenerated] = useState<string | null>(null);
   const [sessionKeys, setSessionKeys] = useState<Record<string, SessionKeyRecord>>(loadSessionKeys);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Demo keys 10-serial batch generator
+  const [demoBatchLabel, setDemoBatchLabel] = useState('DEMO');
+  const [demoAssignedTo, setDemoAssignedTo] = useState('');
+  const [generatingDemo, setGeneratingDemo] = useState(false);
+  const [latestDemoKeys, setLatestDemoKeys] = useState<Array<{ id: string; serial: number; license_key: string; duration_days: number }>>([]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LicenseStatus>('all');
@@ -85,6 +115,24 @@ export function LicenseManagementPanel({
 
   const [evidenceLic, setEvidenceLic] = useState<LicenseKey | null>(null);
   const [logsLic, setLogsLic] = useState<LicenseKey | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchPortalRulesConfig()
+      .then((cfg) => {
+        if (!alive) return;
+        setRules(cfg);
+        if (role !== 'owner' && durationDays > cfg.maxDownlineDurationDays) {
+          setDurationDays(cfg.maxDownlineDurationDays);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [role]);
+
+  const maxAllowedDays = role === 'owner' ? 3650 : rules.maxDownlineDurationDays;
 
   const memberEmailMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -101,6 +149,7 @@ export function LicenseManagementPanel({
       const assigneeEmail = (memberEmailMap.get(l.assigned_to) ?? '').toLowerCase();
       return (
         (l.key_name ?? '').toLowerCase().includes(q) ||
+        (l.full_key ?? '').toLowerCase().includes(q) ||
         l.key_prefix.toLowerCase().includes(q) ||
         (l.device_name ?? '').toLowerCase().includes(q) ||
         l.id.toLowerCase().includes(q) ||
@@ -110,25 +159,29 @@ export function LicenseManagementPanel({
     });
   }, [licenses, search, statusFilter, memberEmailMap]);
 
-  const validateKeyName = async (rawName: string): Promise<boolean> => {
-    const clean = rawName.trim();
-    if (!clean) {
-      setNameStatus(null);
+  const validateCustomKeyAndName = async (rawCustomKey: string, rawName: string): Promise<boolean> => {
+    const cleanKey = rawCustomKey.trim().toUpperCase();
+    const cleanName = rawName.trim();
+    if (!cleanKey && !cleanName) {
+      setKeyAvailStatus(null);
       return true;
     }
-    setNameStatus({ checking: true, available: true, message: 'Checking availability…' });
+    setKeyAvailStatus({ checking: true, available: true, message: 'Checking key uniqueness…' });
     try {
-      const chk = await checkKeyNameAvailable(clean);
-      setNameStatus({
+      const chk = await checkCustomLicenseKeyAvailable({
+        customKey: cleanKey || null,
+        keyName: cleanName || null,
+      });
+      setKeyAvailStatus({
         checking: false,
         available: chk.available,
         message: chk.available
-          ? `Name "${chk.clean_name}" is available.`
-          : chk.reason || `Key name "${chk.clean_name}" already exists. Choose another name.`,
+          ? `${cleanKey ? `Custom key "${cleanKey}"` : `Name "${cleanName}"`} is available.`
+          : chk.reason || 'That custom key or name already exists. Please choose another.',
       });
       return chk.available;
     } catch {
-      setNameStatus(null);
+      setKeyAvailStatus(null);
       return true;
     }
   };
@@ -139,11 +192,20 @@ export function LicenseManagementPanel({
     setActionError(null);
     setActionSuccess(null);
     try {
+      if (role !== 'owner' && (durationDays < 1 || durationDays > maxAllowedDays)) {
+        setActionError(`Maximum key duration allowed for your role is ${maxAllowedDays} days.`);
+        setGenerating(false);
+        return;
+      }
+      const cleanCustomKey = customKey.trim().toUpperCase();
       const cleanName = keyName.trim();
-      if (cleanName) {
-        const ok = await validateKeyName(cleanName);
+      if (cleanCustomKey || cleanName) {
+        const ok = await validateCustomKeyAndName(cleanCustomKey, cleanName);
         if (!ok) {
-          setActionError(`A key named "${cleanName}" already exists. Please choose another name.`);
+          setActionError(
+            keyAvailStatus?.message ||
+              `License key or name already exists. Please choose another.`,
+          );
           setGenerating(false);
           return;
         }
@@ -153,21 +215,42 @@ export function LicenseManagementPanel({
         assignedTo: assignedTo || null,
         startsOnActivation,
         keyName: cleanName || null,
+        customKey: cleanCustomKey || null,
       });
       const rec: SessionKeyRecord = { id: res.id, key: res.license_key, key_prefix: res.key_prefix };
       saveSessionKey(rec);
       setSessionKeys((prev) => ({ ...prev, [res.id]: rec }));
       setLatestGenerated(res.license_key);
+      setCustomKey('');
       setKeyName('');
-      setNameStatus(null);
+      setKeyAvailStatus(null);
       setActionSuccess(
-        `Generated draft key${res.key_name ? ` "${res.key_name}"` : ''} (${res.duration_days} days). Copy it now and publish when ready.`,
+        `Generated draft key${res.key_name ? ` "${res.key_name}"` : ''} (${res.duration_days} days). Copy or publish directly from the table below.`,
       );
       await onChanged();
     } catch (err) {
       setActionError((err as Error).message || 'Key generation failed.');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleGenerateDemoBatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGeneratingDemo(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await generateDemoKeysBatch(demoBatchLabel, demoAssignedTo || null);
+      setLatestDemoKeys(res.keys || []);
+      setActionSuccess(
+        `Generated 10 serial Demo Keys (${res.duration_days} days each). Published and ready for activation!`,
+      );
+      await onChanged();
+    } catch (err) {
+      setActionError((err as Error).message || 'Demo batch generation failed.');
+    } finally {
+      setGeneratingDemo(false);
     }
   };
 
@@ -192,7 +275,7 @@ export function LicenseManagementPanel({
     }
   };
 
-  const canDirectReset = role !== 'seller' || allowSellerDirectReset;
+  const canDirectReset = role !== 'seller' || allowSellerDirectReset || rules.allowSellerDeviceReset;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -205,7 +288,7 @@ export function LicenseManagementPanel({
               Generate New License Key
             </h2>
             <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              128-bit CSPRNG key generation • Available quota: <strong style={{ color: 'var(--cyan)' }}>{availableQuota}</strong>
+              Enter a custom license key of your choice (or leave blank for random) • Max allowed duration: <strong>{maxAllowedDays} days</strong> • Available quota: <strong style={{ color: 'var(--cyan)' }}>{availableQuota}</strong>
             </p>
           </div>
         </div>
@@ -213,7 +296,29 @@ export function LicenseManagementPanel({
         <form onSubmit={handleGenerate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, alignItems: 'end' }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
-              Custom Key Name (Customer / Label)
+              Custom License Key (Optional)
+            </label>
+            <input
+              className="input-field mono"
+              type="text"
+              maxLength={64}
+              value={customKey}
+              onChange={(e) => {
+                setCustomKey(e.target.value.toUpperCase());
+                setKeyAvailStatus(null);
+              }}
+              onBlur={() => {
+                if (customKey.trim() || keyName.trim()) {
+                  void validateCustomKeyAndName(customKey, keyName);
+                }
+              }}
+              placeholder="e.g. RAHUL-PRO-01"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Customer / Label Name (Optional)
             </label>
             <input
               className="input-field"
@@ -222,10 +327,12 @@ export function LicenseManagementPanel({
               value={keyName}
               onChange={(e) => {
                 setKeyName(e.target.value);
-                setNameStatus(null);
+                setKeyAvailStatus(null);
               }}
               onBlur={() => {
-                if (keyName.trim()) void validateKeyName(keyName);
+                if (customKey.trim() || keyName.trim()) {
+                  void validateCustomKeyAndName(customKey, keyName);
+                }
               }}
               placeholder="e.g. Rahul Sharma"
             />
@@ -233,21 +340,17 @@ export function LicenseManagementPanel({
 
           <div>
             <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
-              Duration (Days)
+              Duration (1–{maxAllowedDays} Days)
             </label>
-            <select
+            <input
               className="input-field"
+              type="number"
+              min={1}
+              max={maxAllowedDays}
+              required
               value={durationDays}
-              onChange={(e) => setDurationDays(Number(e.target.value))}
-            >
-              <option value={1}>1 Day (Trial)</option>
-              <option value={7}>7 Days</option>
-              <option value={15}>15 Days</option>
-              <option value={30}>30 Days (1 Month)</option>
-              <option value={90}>90 Days (Quarter)</option>
-              <option value={180}>180 Days (6 Months)</option>
-              <option value={365}>365 Days (1 Year)</option>
-            </select>
+              onChange={(e) => setDurationDays(Math.min(maxAllowedDays, Math.max(1, Number(e.target.value) || 1)))}
+            />
           </div>
 
           <div>
@@ -282,18 +385,18 @@ export function LicenseManagementPanel({
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={generating || availableQuota < 1 || nameStatus?.available === false}>
+          <button type="submit" className="btn btn-primary" disabled={generating || availableQuota < 1 || keyAvailStatus?.available === false}>
             <KeyRound size={15} />
             {generating ? 'Generating…' : 'Generate Key'}
           </button>
         </form>
 
-        {nameStatus && (
+        {keyAvailStatus && (
           <div
-            className={`pill ${nameStatus.available ? 'pill-ok' : 'pill-danger'}`}
+            className={`pill ${keyAvailStatus.available ? 'pill-ok' : 'pill-danger'}`}
             style={{ marginTop: 10, padding: '7px 12px', borderRadius: 10 }}
           >
-            {nameStatus.message}
+            {keyAvailStatus.message}
           </div>
         )}
 
@@ -314,7 +417,7 @@ export function LicenseManagementPanel({
           >
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--cyan)', textTransform: 'uppercase' }}>
-                Generated License Key (Save/Copy Now — Hashed on Server)
+                Generated License Key (Visible &amp; Saved in Key Table)
               </div>
               <div className="mono" style={{ fontSize: 15, fontWeight: 700, marginTop: 3 }}>
                 {latestGenerated}
@@ -327,6 +430,86 @@ export function LicenseManagementPanel({
           </div>
         )}
       </section>
+
+      {/* Demo Keys 10-Serial Batch Generator (shown only when Owner enabled Demo Keys) */}
+      {rules.demoKeysEnabled && (
+        <section className="glass-card" style={{ padding: 18, borderColor: 'rgba(139, 92, 246, 0.35)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={16} color="var(--purple)" />
+                Generate Demo Keys (10 Serial Batch • {rules.demoKeyDurationDays} Days Each)
+              </h2>
+              <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                Creates 10 sequential published trial keys immediately using 10 available quota.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleGenerateDemoBatch} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end' }}>
+            <div style={{ minWidth: 180 }}>
+              <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                Batch Label
+              </label>
+              <input
+                className="input-field mono"
+                maxLength={12}
+                value={demoBatchLabel}
+                onChange={(e) => setDemoBatchLabel(e.target.value.toUpperCase())}
+                placeholder="DEMO"
+              />
+            </div>
+
+            {members.length > 1 && (
+              <div style={{ minWidth: 190 }}>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Assign To
+                </label>
+                <select className="input-field" value={demoAssignedTo} onChange={(e) => setDemoAssignedTo(e.target.value)}>
+                  <option value="">Myself</option>
+                  {members
+                    .filter((m) => m.is_active)
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {formatUsername(m.email)} ({m.role})
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
+
+            <button type="submit" className="btn btn-secondary" disabled={generatingDemo || availableQuota < 10}>
+              <Layers size={14} />
+              {generatingDemo ? 'Generating 10…' : `Generate 10 Demo Keys (${rules.demoKeyDurationDays}d)`}
+            </button>
+          </form>
+
+          {latestDemoKeys.length > 0 && (
+            <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.35)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#c4b5fd' }}>
+                  10 Serial Demo Keys Generated ({rules.demoKeyDurationDays}d trial):
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void copyText('demo-all', latestDemoKeys.map((k) => `${String(k.serial).padStart(2, '0')}. ${k.license_key}`).join('\n'))}
+                >
+                  {copiedId === 'demo-all' ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedId === 'demo-all' ? 'Copied All 10!' : 'Copy All 10 Keys'}
+                </button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 6 }}>
+                {latestDemoKeys.map((dk) => (
+                  <div key={dk.id} className="mono" style={{ fontSize: 11.5, padding: '5px 8px', background: 'rgba(8,14,28,0.65)', borderRadius: 6, display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                    <span>{String(dk.serial).padStart(2, '0')}. {dk.license_key}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {actionError && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10 }}>{actionError}</div>}
       {actionSuccess && <div className="pill pill-ok" style={{ padding: '9px 14px', borderRadius: 10 }}>{actionSuccess}</div>}
@@ -387,33 +570,37 @@ export function LicenseManagementPanel({
                 </tr>
               ) : (
                 filtered.map((lic) => {
-                  const fullKeyInSession = sessionKeys[lic.id]?.key;
+                  const displayKey = lic.full_key || sessionKeys[lic.id]?.key || lic.key_prefix;
                   const resetRequested = Boolean(lic.metadata?.device_reset_requested);
                   return (
                     <tr key={lic.id}>
                       <td>
-                        {lic.key_name && (
-                          <div style={{ fontWeight: 700, color: 'var(--cyan)', marginBottom: 2 }}>
-                            {lic.key_name}
-                          </div>
-                        )}
-                        <div className="mono" style={{ fontSize: 12.5, fontWeight: 700 }}>
-                          {lic.key_prefix}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                          {lic.key_name && (
+                            <span style={{ fontWeight: 700, color: 'var(--cyan)' }}>{lic.key_name}</span>
+                          )}
+                          {lic.is_demo && <span className="pill pill-purple">DEMO</span>}
                         </div>
-                        {fullKeyInSession && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ marginTop: 4 }}
-                            onClick={() => void copyText(lic.id, fullKeyInSession)}
-                          >
-                            {copiedId === lic.id ? <Check size={12} /> : <Copy size={12} />}
-                            {copiedId === lic.id ? 'Copied' : 'Copy Full Key'}
-                          </button>
-                        )}
+                        <div className="mono" style={{ fontSize: 12, fontWeight: 700, wordBreak: 'break-all' }}>
+                          {displayKey}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ marginTop: 4 }}
+                          onClick={() => void copyText(lic.id, displayKey)}
+                        >
+                          {copiedId === lic.id ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedId === lic.id ? 'Copied' : 'Copy Key'}
+                        </button>
                       </td>
                       <td>
                         <span className={`pill pill-${lic.status}`}>{lic.status}</span>
+                        {lic.revoked_reason && (lic.status === 'blocked' || lic.status === 'revoked') && (
+                          <div style={{ marginTop: 4, fontSize: 11, color: '#fca5a5', maxWidth: 180 }}>
+                            {lic.revoked_reason}
+                          </div>
+                        )}
                         {resetRequested && (
                           <div style={{ marginTop: 4 }}>
                             <span className="pill pill-warn">Reset Requested</span>
@@ -522,6 +709,44 @@ export function LicenseManagementPanel({
                               <Ban size={12} /> Revoke
                             </button>
                           )}
+                          {role === 'owner' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={busyId === lic.id}
+                              onClick={() => {
+                                const input = window.prompt(
+                                  `Adjust duration in days (current: ${lic.duration_days}d, range 1–3650):`,
+                                  String(lic.duration_days),
+                                );
+                                if (!input) return;
+                                const nextDays = Number(input);
+                                if (!Number.isInteger(nextDays) || nextDays < 1 || nextDays > 3650) {
+                                  setActionError('Duration must be a whole number between 1 and 3650 days.');
+                                  return;
+                                }
+                                void runAction(
+                                  lic.id,
+                                  () => ownerAdjustLicenseDuration(lic.id, nextDays, 'Adjusted by Owner'),
+                                  `Duration updated to ${nextDays} days.`,
+                                );
+                              }}
+                            >
+                              <CalendarClock size={12} /> Days
+                            </button>
+                          )}
+                          {role === 'owner' && lic.status === 'blocked' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={busyId === lic.id}
+                              onClick={() =>
+                                void runAction(lic.id, () => ownerUnblockLicenseKey(lic.id, 'Unblocked by Owner'), 'License unblocked.')
+                              }
+                            >
+                              <Unlock size={12} /> Unblock
+                            </button>
+                          )}
                           {role !== 'seller' && lic.status !== 'blocked' && lic.status !== 'revoked' && (
                             <button
                               type="button"
@@ -535,6 +760,19 @@ export function LicenseManagementPanel({
                               }}
                             >
                               <ShieldAlert size={12} /> Block
+                            </button>
+                          )}
+                          {role === 'owner' && (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              disabled={busyId === lic.id}
+                              onClick={() => {
+                                if (!window.confirm(`Permanently delete license "${displayKey}"?`)) return;
+                                void runAction(lic.id, () => ownerDeleteLicenseKey(lic.id, 'Deleted by Owner'), 'License deleted.');
+                              }}
+                            >
+                              <Trash2 size={12} /> Delete
                             </button>
                           )}
                           <button

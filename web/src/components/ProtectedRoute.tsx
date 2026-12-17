@@ -9,9 +9,9 @@ export function ProtectedRoute({
   allowedRole: AppRole;
   children: React.ReactNode;
 }) {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, authError } = useAuth();
 
-  if (loading) {
+  if (loading || (session && !profile && !authError)) {
     return (
       <div className="cyber-shell" style={{ display: 'grid', placeItems: 'center' }}>
         <div className="cyber-grid-overlay" />

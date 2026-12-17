@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { fetchMyProfile } from '../lib/api';
+import { fetchMyAccountStatus, fetchMyProfile } from '../lib/api';
 import type { Profile } from '../lib/types';
 
 interface AuthContextValue {
@@ -11,7 +11,7 @@ interface AuthContextValue {
   loading: boolean;
   authError: string | null;
   clearAuthError: () => void;
-  refreshProfile: () => Promise<Profile | null>;
+  refreshProfile: (overrideSession?: Session | null) => Promise<Profile | null>;
   signOut: () => Promise<void>;
 }
 
@@ -22,36 +22,78 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const inflightRef = useRef<{ userId: string; promise: Promise<Profile | null> } | null>(null);
 
   const loadProfileForSession = useCallback(async (activeSession: Session | null): Promise<Profile | null> => {
     if (!activeSession?.user) {
+      inflightRef.current = null;
       setProfile(null);
       return null;
     }
-    try {
-      const prof = await fetchMyProfile(activeSession.user.id);
-      if (!prof) {
-        setAuthError('Account profile was not found. Contact your administrator.');
-        await supabase.auth.signOut();
-        setSession(null);
-        setProfile(null);
-        return null;
-      }
-      if (!prof.is_active) {
-        setAuthError('Your account has been disabled. Contact your administrator.');
-        await supabase.auth.signOut();
-        setSession(null);
-        setProfile(null);
-        return null;
-      }
-      setAuthError(null);
-      setProfile(prof);
-      return prof;
-    } catch (err) {
-      setAuthError((err as Error).message || 'Failed to validate account profile.');
-      setProfile(null);
-      return null;
+
+    const uid = activeSession.user.id;
+    if (inflightRef.current && inflightRef.current.userId === uid) {
+      return inflightRef.current.promise;
     }
+
+    const work = (async (): Promise<Profile | null> => {
+      try {
+        const accountStatus = await fetchMyAccountStatus().catch(() => null);
+        if (accountStatus && accountStatus.found && (!accountStatus.is_active || accountStatus.blocked)) {
+          const reason = accountStatus.blocked_reason?.trim();
+          setAuthError(
+            reason
+              ? `Account blocked: ${reason}`
+              : 'Your account has been blocked. Contact your administrator.',
+          );
+          await supabase.auth.signOut();
+          setSession(null);
+          setProfile(null);
+          return null;
+        }
+
+        const prof = await fetchMyProfile(uid);
+        if (!prof) {
+          const reason = accountStatus?.blocked_reason?.trim();
+          setAuthError(
+            reason
+              ? `Account blocked: ${reason}`
+              : 'Account profile was not found or access was disabled. Contact your administrator.',
+          );
+          await supabase.auth.signOut();
+          setSession(null);
+          setProfile(null);
+          return null;
+        }
+        if (!prof.is_active) {
+          const reason = (prof.blocked_reason || accountStatus?.blocked_reason || '').trim();
+          setAuthError(
+            reason
+              ? `Account blocked: ${reason}`
+              : 'Your account has been disabled. Contact your administrator.',
+          );
+          await supabase.auth.signOut();
+          setSession(null);
+          setProfile(null);
+          return null;
+        }
+        setAuthError(null);
+        setSession(activeSession);
+        setProfile(prof);
+        return prof;
+      } catch (err) {
+        setAuthError((err as Error).message || 'Failed to validate account profile.');
+        setProfile(null);
+        return null;
+      } finally {
+        if (inflightRef.current?.userId === uid) {
+          inflightRef.current = null;
+        }
+      }
+    })();
+
+    inflightRef.current = { userId: uid, promise: work };
+    return work;
   }, []);
 
   useEffect(() => {
@@ -67,14 +109,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     })();
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
-      setSession(nextSession ?? null);
-      if (nextSession?.user) {
-        void loadProfileForSession(nextSession);
-      } else {
+      if (event === 'SIGNED_OUT' || !nextSession?.user) {
+        setSession(null);
         setProfile(null);
+        setLoading(false);
+        return;
       }
+      setSession(nextSession);
+      setLoading(true);
+      void loadProfileForSession(nextSession).finally(() => {
+        if (mounted) setLoading(false);
+      });
     });
 
     return () => {
@@ -83,11 +130,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadProfileForSession]);
 
-  const refreshProfile = useCallback(async () => {
-    return loadProfileForSession(session);
-  }, [loadProfileForSession, session]);
+  const refreshProfile = useCallback(
+    async (overrideSession?: Session | null) => {
+      let activeSession = overrideSession;
+      if (activeSession === undefined) {
+        const { data } = await supabase.auth.getSession();
+        activeSession = data.session ?? null;
+      }
+      setSession(activeSession ?? null);
+      return loadProfileForSession(activeSession ?? null);
+    },
+    [loadProfileForSession],
+  );
 
   const signOut = useCallback(async () => {
+    inflightRef.current = null;
     await supabase.auth.signOut();
     setSession(null);
     setProfile(null);
