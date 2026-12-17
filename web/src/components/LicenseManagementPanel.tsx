@@ -382,7 +382,7 @@ export function LicenseManagementPanel({
           </div>
         </div>
 
-        <form onSubmit={handleGenerate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, alignItems: 'end' }}>
+        <form onSubmit={handleGenerate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))', gap: 12, alignItems: 'end' }}>
           <div>
             <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
               Custom License Key (Optional)
@@ -445,9 +445,10 @@ export function LicenseManagementPanel({
                 style={{ opacity: 0.9, fontWeight: 700, color: 'var(--cyan)' }}
               />
             ) : role !== 'owner' ? (
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <select
                   className="input-field"
+                  style={{ flex: 1, minWidth: 0 }}
                   aria-label="Duration preset"
                   value={[30, 60, 90, 180, 365].includes(durationDays) ? String(durationDays) : 'custom'}
                   onChange={(e) => {
@@ -456,18 +457,18 @@ export function LicenseManagementPanel({
                     }
                   }}
                 >
-                  <option value="30">1 Month (30 Days — Default)</option>
-                  {maxAllowedDays >= 60 && <option value="60">2 Months (60 Days)</option>}
-                  {maxAllowedDays >= 90 && <option value="90">3 Months (90 Days)</option>}
-                  {maxAllowedDays >= 180 && <option value="180">6 Months (180 Days)</option>}
-                  {maxAllowedDays >= 365 && <option value="365">1 Year (365 Days)</option>}
+                  <option value="30">1 Month (30d Default)</option>
+                  {maxAllowedDays >= 60 && <option value="60">2 Months (60d)</option>}
+                  {maxAllowedDays >= 90 && <option value="90">3 Months (90d)</option>}
+                  {maxAllowedDays >= 180 && <option value="180">6 Months (180d)</option>}
+                  {maxAllowedDays >= 365 && <option value="365">1 Year (365d)</option>}
                   {![30, 60, 90, 180, 365].includes(durationDays) && (
                     <option value="custom">Custom ({durationDays}d)</option>
                   )}
                 </select>
                 <input
                   className="input-field"
-                  style={{ width: 78 }}
+                  style={{ width: 68, flexShrink: 0 }}
                   type="number"
                   aria-label="Duration in days"
                   min={30}
@@ -478,9 +479,10 @@ export function LicenseManagementPanel({
                 />
               </div>
             ) : (
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <select
                   className="input-field"
+                  style={{ flex: 1, minWidth: 0 }}
                   aria-label="Duration preset"
                   value={[1, 7, 15, 30, 60, 90, 180, 365].includes(durationDays) ? String(durationDays) : 'custom'}
                   onChange={(e) => {
@@ -489,21 +491,21 @@ export function LicenseManagementPanel({
                     }
                   }}
                 >
-                  <option value="30">1 Month (30 Days — Default)</option>
+                  <option value="30">1 Month (30d Default)</option>
                   <option value="1">1 Day (Owner)</option>
                   <option value="7">7 Days (Owner)</option>
                   <option value="15">15 Days (Owner)</option>
-                  <option value="60">2 Months (60 Days)</option>
-                  <option value="90">3 Months (90 Days)</option>
-                  <option value="180">6 Months (180 Days)</option>
-                  <option value="365">1 Year (365 Days)</option>
+                  <option value="60">2 Months (60d)</option>
+                  <option value="90">3 Months (90d)</option>
+                  <option value="180">6 Months (180d)</option>
+                  <option value="365">1 Year (365d)</option>
                   {![1, 7, 15, 30, 60, 90, 180, 365].includes(durationDays) && (
                     <option value="custom">Custom ({durationDays}d)</option>
                   )}
                 </select>
                 <input
                   className="input-field"
-                  style={{ width: 78 }}
+                  style={{ width: 68, flexShrink: 0 }}
                   type="number"
                   aria-label="Duration in days"
                   min={1}
