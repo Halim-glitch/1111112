@@ -338,19 +338,25 @@ async function handleOceanApiBookingSuccess(sessionId, pnr, fullData) {
     broadcastBookingHistory(row);
     console.log('[HUMERA History] saved', row.pnr, row.ticketName, row.fare);
 
-    // STAR-style ERS PDF (Direct / APP full_data only)
-    if (dtoData && dtoData.bookingResponseDTO) {
+    // STAR-style ERS PDF (Direct / APP full_data — support wrapped or direct DTO)
+    const hasPrintableDto = Boolean(
+      dtoData &&
+        (dtoData.bookingResponseDTO ||
+          dtoData.data?.bookingResponseDTO ||
+          dtoData.pnrNumber),
+    );
+    if (hasPrintableDto) {
       setImmediate(() => {
         try {
           const ticketPrinter = require('./ticket-printer');
           Promise.resolve(ticketPrinter.printTicket(dtoData))
             .then((r) => {
-              if (r?.ok) console.log('[HUMERA Print] OK', r.path);
-              else console.warn('[HUMERA Print]', r?.error || 'failed');
+              if (r?.ok) console.log('[TATKAL Print] OK', r.path);
+              else console.warn('[TATKAL Print]', r?.error || 'failed');
             })
-            .catch((e) => console.warn('[HUMERA Print]', e?.message || e));
+            .catch((e) => console.warn('[TATKAL Print]', e?.message || e));
         } catch (e) {
-          console.warn('[HUMERA Print] load failed', e?.message || e);
+          console.warn('[TATKAL Print] load failed', e?.message || e);
         }
       });
     }

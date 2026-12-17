@@ -65,7 +65,7 @@ function money(n) {
   return x.toFixed(2);
 }
 
-function fetchBuffer(url, timeoutMs = 20000) {
+function fetchBuffer(url, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
     const lib = String(url).startsWith('https') ? https : http;
     const req = lib.get(url, { timeout: timeoutMs }, (res) => {
@@ -525,11 +525,12 @@ async function htmlToPdf(html, pdfPath) {
       margins: { marginType: 'none' },
     });
     fs.writeFileSync(pdfPath, pdf);
-    try {
-      fs.unlinkSync(tmpHtml);
-    } catch (_) {}
     return pdfPath;
   } finally {
+    try {
+      const tmpHtml = `${pdfPath}.tmp.html`;
+      if (fs.existsSync(tmpHtml)) fs.unlinkSync(tmpHtml);
+    } catch (_) {}
     try {
       if (!win.isDestroyed()) win.destroy();
     } catch (_) {}
@@ -542,27 +543,36 @@ async function htmlToPdf(html, pdfPath) {
  */
 async function printTicket(fullApiResponse) {
   try {
-    if (!fullApiResponse || !fullApiResponse.bookingResponseDTO) {
+    const normalized =
+      fullApiResponse?.bookingResponseDTO
+        ? fullApiResponse
+        : fullApiResponse?.data?.bookingResponseDTO
+          ? fullApiResponse.data
+          : fullApiResponse?.pnrNumber
+            ? { bookingResponseDTO: fullApiResponse }
+            : null;
+    if (!normalized) {
       return { ok: false, error: 'Invalid ticket data' };
     }
-    const ticket = firstDto(fullApiResponse);
+    const ticket = firstDto(normalized);
     if (!ticket) return { ok: false, error: 'bookingResponseDTO empty' };
 
     const qrText = String(ticket.qrCodeText || '').trim();
     const qrBase64 = await generateQrBase64(qrText);
-    const data = mapJourneyData(fullApiResponse, qrBase64);
+    const data = mapJourneyData(normalized, qrBase64);
     const html = buildErsHtml(data);
 
     const folder = getDesktopPrintFolder();
-    const baseName = `${data.fromStn || 'SRC'}_${data.toStn || 'DEST'}_${data.pnr}`;
+    const safePart = (v, fb) => String(v || fb).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32) || fb;
+    const baseName = `${safePart(data.fromStn, 'SRC')}_${safePart(data.toStn, 'DEST')}_${safePart(data.pnr, 'PNR')}`;
     const pdfPath = path.join(folder, `${baseName}.pdf`);
 
     await htmlToPdf(html, pdfPath);
-    console.log('[HUMERA Print] PDF saved', pdfPath);
+    console.log('[TATKAL Print] PDF saved', pdfPath);
     return { ok: true, path: pdfPath };
   } catch (e) {
     const msg = e?.message || String(e);
-    console.warn('[HUMERA Print] failed', msg);
+    console.warn('[TATKAL Print] failed', msg);
     return { ok: false, error: msg };
   }
 }

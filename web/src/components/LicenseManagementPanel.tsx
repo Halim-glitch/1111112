@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   FileImage,
+  Gift,
   History,
   KeyRound,
   Layers,
@@ -17,9 +18,11 @@ import {
 import {
   blockLicenseKey,
   checkCustomLicenseKeyAvailable,
+  claimSellerBonusKeys,
   cleanupLicenseKeys,
   deleteLicenseKey,
   fetchPortalRulesConfig,
+  fetchSellerBonusStatus,
   generateDemoKeysBatch,
   generateLicenseKey,
   ownerAdjustLicenseDuration,
@@ -37,6 +40,7 @@ import {
   type LicenseStatus,
   type MemberBreakdown,
   type PortalRulesConfig,
+  type SellerBonusStatus,
 } from '../lib/types';
 import { EvidenceModal } from './EvidenceModal';
 import { KeyLogsModal } from './KeyLogsModal';
@@ -124,6 +128,9 @@ export function LicenseManagementPanel({
   const [selectedKeyIds, setSelectedKeyIds] = useState<Set<string>>(new Set());
   const [blockedAgeDays, setBlockedAgeDays] = useState<number>(0);
   const [blockModal, setBlockModal] = useState<{ mode: 'single'; lic: LicenseKey } | { mode: 'bulk'; ids: string[] } | null>(null);
+  const [sellerBonus, setSellerBonus] = useState<SellerBonusStatus | null>(null);
+  const [claimingBonus, setClaimingBonus] = useState(false);
+  const [claimedBonusKeys, setClaimedBonusKeys] = useState<Array<{ id: string; full_key: string; expires_at: string }>>([]);
 
   useEffect(() => {
     let alive = true;
@@ -362,11 +369,45 @@ export function LicenseManagementPanel({
     }
   };
 
+  useEffect(() => {
+    if (role !== 'seller') {
+      setSellerBonus(null);
+      return;
+    }
+    let alive = true;
+    void fetchSellerBonusStatus()
+      .then((res) => {
+        if (alive) setSellerBonus(res);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [role, licenses.length]);
+
+  const handleClaimSellerBonus = async () => {
+    setClaimingBonus(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await claimSellerBonusKeys();
+      setClaimedBonusKeys(res.keys);
+      setActionSuccess(`Claimed ${res.claimed_count} free bonus key(s)!`);
+      const fresh = await fetchSellerBonusStatus();
+      setSellerBonus(fresh);
+      await onChanged();
+    } catch (err) {
+      setActionError((err as Error).message || 'Failed to claim free bonus keys.');
+    } finally {
+      setClaimingBonus(false);
+    }
+  };
+
   const canDirectReset = role !== 'seller' || allowSellerDirectReset || rules.allowSellerDeviceReset;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {rules.promoOfferEnabled && (
+      {role === 'seller' && rules.promoOfferEnabled && (
         <div
           role="status"
           style={{
@@ -376,29 +417,89 @@ export function LicenseManagementPanel({
             border: '2px solid rgba(251, 191, 36, 0.72)',
             boxShadow: '0 8px 28px rgba(245, 158, 11, 0.22)',
             display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            flexDirection: 'column',
             gap: 12,
           }}
         >
-          <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.02em', color: '#fef08a', lineHeight: 1.25 }}>
-            SPECIAL OFFER: BUY {rules.promoOfferBuyCount} KEYS, GET {rules.promoOfferFreeCount} FREE!
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.02em', color: '#fef08a', lineHeight: 1.25 }}>
+                SPECIAL OFFER: BUY {rules.promoOfferBuyCount} KEYS, GET {rules.promoOfferFreeCount} FREE!
+              </div>
+              <div style={{ fontSize: 13, color: '#fde68a', marginTop: 4, fontWeight: 600 }}>
+                Seller Progress: {sellerBonus?.sold_count ?? 0} sold key(s) • Earned Free: {sellerBonus?.earned_free_total ?? 0} • Claimed:{' '}
+                {sellerBonus?.claimed_free_total ?? 0}
+              </div>
+            </div>
+
+            {sellerBonus && sellerBonus.claimable_free_keys > 0 ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={claimingBonus}
+                onClick={() => void handleClaimSellerBonus()}
+                style={{
+                  background: '#fbbf24',
+                  color: '#0f172a',
+                  fontWeight: 900,
+                  border: 'none',
+                  padding: '10px 16px',
+                  boxShadow: '0 4px 16px rgba(251, 191, 36, 0.45)',
+                }}
+              >
+                <Gift size={16} />
+                {claimingBonus ? 'Generating…' : `Claim / Generate ${sellerBonus.claimable_free_keys} Free Keys`}
+              </button>
+            ) : (
+              <span
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 999,
+                  background: '#fbbf24',
+                  color: '#0f172a',
+                  fontSize: 12.5,
+                  fontWeight: 900,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Sell {sellerBonus?.keys_to_next_bonus ?? rules.promoOfferBuyCount} more to unlock {rules.promoOfferFreeCount} free
+              </span>
+            )}
           </div>
-          <span
-            style={{
-              padding: '6px 12px',
-              borderRadius: 999,
-              background: '#fbbf24',
-              color: '#0f172a',
-              fontSize: 12.5,
-              fontWeight: 900,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-            }}
-          >
-            Limited Bonus Active
-          </span>
+
+          {claimedBonusKeys.length > 0 && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: 'rgba(15, 23, 42, 0.65)',
+                border: '1px solid rgba(251, 191, 36, 0.45)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#fef08a' }}>Claimed Free Keys:</span>
+              {claimedBonusKeys.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(k.full_key);
+                    setCopiedId(k.id);
+                    setTimeout(() => setCopiedId(null), 1500);
+                  }}
+                  style={{ fontFamily: 'monospace', color: '#fef08a', borderColor: 'rgba(251, 191, 36, 0.4)' }}
+                >
+                  {k.full_key}
+                  {copiedId === k.id ? <Check size={12} /> : <Copy size={12} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

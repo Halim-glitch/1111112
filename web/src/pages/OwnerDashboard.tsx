@@ -93,14 +93,10 @@ export function OwnerDashboard() {
   const [directorySearch, setDirectorySearch] = useState('');
   const [inspectedAdminId, setInspectedAdminId] = useState<string | null>(null);
 
-  // Release form
-  const [relVersion, setRelVersion] = useState('1.1.2');
+  // Release form (URL-only simplified releaser)
+  const [relVersion, setRelVersion] = useState('');
   const [relChannel, setRelChannel] = useState<'stable' | 'beta' | 'canary'>('stable');
   const [relUrl, setRelUrl] = useState('');
-  const [relFileName, setRelFileName] = useState('TATKAL-PRO-Setup-1.1.2.exe');
-  const [relFileSize, setRelFileSize] = useState('');
-  const [relSha, setRelSha] = useState('');
-  const [relMinVer, setRelMinVer] = useState('1.1.0');
   const [relNotes, setRelNotes] = useState('');
   const [relLatest, setRelLatest] = useState(true);
   const [relMandatory, setRelMandatory] = useState(false);
@@ -208,20 +204,46 @@ export function OwnerDashboard() {
     setError(null);
     setNotice(null);
     try {
+      const cleanUrl = relUrl.trim();
+      let autoFileName = 'TATKAL-PRO-Setup.exe';
+      try {
+        const parsed = new URL(cleanUrl);
+        const seg = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || '');
+        if (seg && seg.includes('.')) autoFileName = seg;
+      } catch {
+        // fallback to default name
+      }
+
+      let resolvedVersion = relVersion.trim();
+      if (!resolvedVersion) {
+        const urlVerMatch = cleanUrl.match(/v?(\d+\.\d+(?:\.\d+)?)/i);
+        if (urlVerMatch) {
+          const parts = urlVerMatch[1].split('.');
+          resolvedVersion = parts.length === 2 ? `${parts[0]}.${parts[1]}.0` : urlVerMatch[1];
+        } else {
+          const latestVer = releases.find((r) => r.is_latest)?.version || releases[0]?.version || '1.1.1';
+          const nums = latestVer.split('.').map((n) => parseInt(n, 10) || 0);
+          resolvedVersion = `${nums[0] || 1}.${nums[1] || 1}.${(nums[2] || 0) + 1}`;
+        }
+      }
+
       await publishAppRelease({
-        version: relVersion.trim(),
+        version: resolvedVersion,
         releaseChannel: relChannel,
-        downloadUrl: relUrl.trim(),
-        fileName: relFileName.trim(),
-        fileSize: relFileSize ? Number(relFileSize) : null,
-        sha256: relSha.trim(),
-        releaseNotes: relNotes.trim(),
+        downloadUrl: cleanUrl,
+        fileName: autoFileName,
+        fileSize: null,
+        sha256: '',
+        releaseNotes: relNotes.trim() || `TATKAL PRO v${resolvedVersion} release`,
         isLatest: relLatest,
         isMandatory: relMandatory,
         isPublished: relPublished,
-        minSupportedVersion: relMinVer.trim() || null,
+        minSupportedVersion: null,
       });
-      setNotice(`Release v${relVersion.trim()} (${relChannel}) saved.`);
+      setNotice(`Release v${resolvedVersion} (${relChannel}) published${relMandatory ? ' as Mandatory Update' : ''}.`);
+      setRelUrl('');
+      setRelVersion('');
+      setRelNotes('');
       await loadData();
     } catch (err) {
       setError((err as Error).message);
@@ -958,11 +980,25 @@ export function OwnerDashboard() {
       {activeTab === 'releases' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <section className="glass-card" style={{ padding: 18 }}>
-            <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Publish Desktop Release Metadata</h2>
+            <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700 }}>Publish Desktop Release (URL-Only)</h2>
+            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Paste the installer/update download URL. Version and file metadata are handled automatically (no SHA-256 required).
+            </p>
             <form onSubmit={handleSaveRelease} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Download / Update URL (HTTPS)</label>
+                <input
+                  className="input-field"
+                  type="url"
+                  required
+                  value={relUrl}
+                  onChange={(e) => setRelUrl(e.target.value)}
+                  placeholder="https://github.com/Halim-glitch/1111112/releases/download/v2.2.0/TATKAL-PRO-Setup-2.2.0.exe"
+                />
+              </div>
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Version</label>
-                <input className="input-field" required value={relVersion} onChange={(e) => setRelVersion(e.target.value)} placeholder="1.1.2" />
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Version (optional — auto if blank)</label>
+                <input className="input-field" value={relVersion} onChange={(e) => setRelVersion(e.target.value)} placeholder="Auto (e.g. 2.2.0)" />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Channel</label>
@@ -972,29 +1008,9 @@ export function OwnerDashboard() {
                   <option value="canary">canary</option>
                 </select>
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Installer File Name</label>
-                <input className="input-field" required value={relFileName} onChange={(e) => setRelFileName(e.target.value)} />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Min Supported Version</label>
-                <input className="input-field" value={relMinVer} onChange={(e) => setRelMinVer(e.target.value)} placeholder="1.1.0" />
-              </div>
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Trusted Download URL (GitHub Release / R2 HTTPS)</label>
-                <input className="input-field" type="url" required value={relUrl} onChange={(e) => setRelUrl(e.target.value)} placeholder="https://github.com/Halim-glitch/1111112/releases/download/v1.1.2/TATKAL-PRO-Setup-1.1.2.exe" />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>SHA-256 (64 hex chars)</label>
-                <input className="input-field mono" required pattern="[a-fA-F0-9]{64}" value={relSha} onChange={(e) => setRelSha(e.target.value)} placeholder="64-character SHA-256" />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>File Size (bytes, optional)</label>
-                <input className="input-field" type="number" min={1} value={relFileSize} onChange={(e) => setRelFileSize(e.target.value)} />
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Release Notes</label>
-                <textarea className="input-field" rows={3} value={relNotes} onChange={(e) => setRelNotes(e.target.value)} />
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Release Notes (optional)</label>
+                <textarea className="input-field" rows={2} value={relNotes} onChange={(e) => setRelNotes(e.target.value)} placeholder="Bug fixes & performance improvements" />
               </div>
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
                 <label style={{ display: 'inline-flex', gap: 7, fontSize: 13 }}>
@@ -1004,9 +1020,9 @@ export function OwnerDashboard() {
                   <input type="checkbox" checked={relLatest} onChange={(e) => setRelLatest(e.target.checked)} /> Mark as Latest
                 </label>
                 <label style={{ display: 'inline-flex', gap: 7, fontSize: 13 }}>
-                  <input type="checkbox" checked={relMandatory} onChange={(e) => setRelMandatory(e.target.checked)} /> Mandatory Update
+                  <input type="checkbox" checked={relMandatory} onChange={(e) => setRelMandatory(e.target.checked)} /> Mandatory Update (auto-run on app open)
                 </label>
-                <button type="submit" className="btn btn-primary" style={{ marginLeft: 'auto' }}>Save Release</button>
+                <button type="submit" className="btn btn-primary" style={{ marginLeft: 'auto' }}>Publish Release</button>
               </div>
             </form>
           </section>
@@ -1030,7 +1046,7 @@ export function OwnerDashboard() {
                           {r.is_mandatory && <span className="pill pill-warn">Mandatory</span>}
                         </div>
                       </td>
-                      <td className="mono" style={{ fontSize: 11 }}>{r.sha256.slice(0, 16)}…</td>
+                      <td className="mono" style={{ fontSize: 11 }}>{r.sha256 ? `${r.sha256.slice(0, 16)}…` : 'Auto (URL)'}</td>
                       <td style={{ fontSize: 11.5 }}>{r.file_name}</td>
                     </tr>
                   ))}

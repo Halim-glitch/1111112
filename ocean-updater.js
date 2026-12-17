@@ -459,8 +459,9 @@ async function runUpdateFlow(manifest) {
   if (updateBusy) return { ok: false, error: 'busy' };
   updateBusy = true;
   try {
-    if (!manifest.sha256 || !/^[a-f0-9]{64}$/i.test(manifest.sha256)) {
-      throw new Error('Release missing valid SHA-256 checksum — refusing unverified installer');
+    const expectedSha = String(manifest.sha256 || '').trim().toLowerCase();
+    if (expectedSha && !/^[a-f0-9]{64}$/i.test(expectedSha)) {
+      throw new Error('Invalid SHA-256 format on release — update aborted');
     }
 
     createUpdaterWindow();
@@ -493,15 +494,30 @@ async function runUpdateFlow(manifest) {
     sendToUpdater('updater:state', {
       phase: 'verify',
       percent: 100,
-      message: 'Verifying SHA-256 & signature…',
+      message: expectedSha ? 'Verifying SHA-256 & installer…' : 'Verifying downloaded installer…',
     });
 
-    const hash = await sha256File(dest);
-    if (hash !== String(manifest.sha256).toLowerCase()) {
-      try {
-        fs.unlinkSync(dest);
-      } catch (_) {}
-      throw new Error('SHA256 mismatch — update aborted');
+    if (expectedSha) {
+      const hash = await sha256File(dest);
+      if (hash !== expectedSha) {
+        try {
+          fs.unlinkSync(dest);
+        } catch (_) {}
+        throw new Error('SHA256 mismatch — update aborted');
+      }
+    } else {
+      // Verify file is a real Windows PE executable ('MZ') and non-trivial size
+      const stat = fs.statSync(dest);
+      const fd = fs.openSync(dest, 'r');
+      const hdr = Buffer.alloc(2);
+      fs.readSync(fd, hdr, 0, 2, 0);
+      fs.closeSync(fd);
+      if (stat.size < 1024 * 1024 || hdr.toString('ascii') !== 'MZ') {
+        try {
+          fs.unlinkSync(dest);
+        } catch (_) {}
+        throw new Error('Downloaded file is not a valid Windows installer (.exe)');
+      }
     }
 
     const sig = await verifyAuthenticodeSignature(dest);

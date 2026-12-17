@@ -593,15 +593,15 @@ export function OwnerBroadcastsPanel({
         <section className="glass-card" style={{ padding: 18, borderColor: offerEnabled ? 'rgba(251, 191, 36, 0.45)' : undefined }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Gift size={17} color="#fbbf24" />
-            Promotional Offer (Buy N Keys, Get M Free)
+            Seller-Only Offer (Buy N Keys, Get M Free)
           </h2>
           <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Toggle ON to display a bold promotional bonus offer across Seller and Key Management panels.
+            Toggle ON to enable this bonus scheme strictly for <strong>Sellers only</strong> (hidden from Admin, Master &amp; Super Seller).
           </p>
           <form onSubmit={handleSaveOffer} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700 }}>
               <input type="checkbox" checked={offerEnabled} onChange={(e) => setOfferEnabled(e.target.checked)} />
-              Show Buy N Keys, Get M Free Offer ({offerEnabled ? 'ON' : 'OFF'})
+              Enable Seller-Only Buy N, Get M Free ({offerEnabled ? 'ON' : 'OFF'})
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div>

@@ -223,6 +223,18 @@ export interface LoginPublicConfig {
   demo_key_duration_days: number;
 }
 
+export interface SellerBonusStatus {
+  eligible: boolean;
+  offer_enabled: boolean;
+  buy_count: number;
+  free_count: number;
+  sold_count: number;
+  earned_free_total: number;
+  claimed_free_total: number;
+  claimable_free_keys: number;
+  keys_to_next_bonus: number;
+}
+
 export interface SupportLinks {
   telegram: string;
   whatsapp: string;

@@ -14,6 +14,7 @@ import type {
   PortalRulesConfig,
   Profile,
   RolePaymentRate,
+  SellerBonusStatus,
   SupportLinks,
   UserPaymentRate,
 } from './types';
@@ -518,26 +519,26 @@ export async function publishAppRelease(input: {
   releaseChannel: string;
   downloadUrl: string;
   fileName: string;
-  fileSize: number | null;
-  sha256: string;
-  releaseNotes: string;
+  fileSize?: number | null;
+  sha256?: string;
+  releaseNotes?: string;
   isLatest: boolean;
   isMandatory: boolean;
   isPublished: boolean;
-  minSupportedVersion: string | null;
+  minSupportedVersion?: string | null;
 }) {
   const { data, error } = await supabase.rpc('publish_app_release', {
     p_version: input.version,
     p_release_channel: input.releaseChannel,
     p_download_url: input.downloadUrl,
     p_file_name: input.fileName,
-    p_file_size: input.fileSize,
-    p_sha256: input.sha256,
-    p_release_notes: input.releaseNotes,
+    p_file_size: input.fileSize ?? null,
+    p_sha256: input.sha256 ?? '',
+    p_release_notes: input.releaseNotes ?? '',
     p_is_latest: input.isLatest,
     p_is_mandatory: input.isMandatory,
     p_is_published: input.isPublished,
-    p_min_supported_version: input.minSupportedVersion,
+    p_min_supported_version: input.minSupportedVersion ?? null,
   });
   if (error) throw error;
   return data;
@@ -648,6 +649,28 @@ export async function createLoginDemoKey(): Promise<{
     key: string;
     duration_days: number;
     expires_at: string;
+  };
+}
+
+export async function fetchSellerBonusStatus(): Promise<SellerBonusStatus> {
+  const { data, error } = await supabase.rpc('get_seller_bonus_status');
+  if (error) throw error;
+  return data as SellerBonusStatus;
+}
+
+export async function claimSellerBonusKeys(): Promise<{
+  ok: boolean;
+  claimed_count: number;
+  remaining_claimable: number;
+  keys: Array<{ id: string; full_key: string; expires_at: string }>;
+}> {
+  const { data, error } = await supabase.rpc('claim_seller_bonus_keys');
+  if (error) throw error;
+  return data as {
+    ok: boolean;
+    claimed_count: number;
+    remaining_claimable: number;
+    keys: Array<{ id: string; full_key: string; expires_at: string }>;
   };
 }
 
