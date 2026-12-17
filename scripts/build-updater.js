@@ -1,5 +1,5 @@
 /**
- * Builds a clean, uploadable SPEED PRO Windows NSIS updater `.exe` (e.g. 2.2.0)
+ * Builds a clean, uploadable TATKAL PRO Windows NSIS updater `.exe` (e.g. 2.2.0)
  * inside `dist/updater/` and automatically removes previous updater files in
  * `dist/updater/` so old updater artifacts do not accumulate.
  *
@@ -15,7 +15,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const UPDATER_OUT_DIR = path.join(DIST_DIR, 'updater');
 const STAGE_DIR = path.join(DIST_DIR, '.updater-stage');
-const UPDATER_FILE_RE = /^(?:(?:SPEED|HUMERA)-PRO-Updater-.*\.(?:exe|zip|blockmap)|latest\.(?:json|yml))$/i;
+const UPDATER_FILE_RE = /^(?:(?:TATKAL|SPEED|HUMERA)-PRO-Updater-.*\.(?:exe|zip|blockmap)|latest\.(?:json|yml))$/i;
 
 function normalizeVersion(raw) {
   const cleaned = String(raw || '2.2.0').trim().replace(/^v/i, '');
@@ -46,7 +46,7 @@ function parseCliArgs(argv) {
   const version = normalizeVersion(rawVersion || '2.2.0');
   return {
     version,
-    notes: notes || `SPEED PRO v${version} desktop update release`,
+    notes: notes || `TATKAL PRO v${version} desktop update release`,
   };
 }
 
@@ -151,7 +151,7 @@ function main() {
   }
 
   const builtExePath = path.join(STAGE_DIR, exeFiles[0]);
-  const outFileName = `SPEED-PRO-Updater-${version}.exe`;
+  const outFileName = `TATKAL-PRO-Updater-${version}.exe`;
   const outExePath = path.join(UPDATER_OUT_DIR, outFileName);
   const manifestPath = path.join(UPDATER_OUT_DIR, 'latest.json');
 

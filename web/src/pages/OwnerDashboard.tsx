@@ -92,7 +92,7 @@ export function OwnerDashboard() {
   const [relVersion, setRelVersion] = useState('1.1.2');
   const [relChannel, setRelChannel] = useState<'stable' | 'beta' | 'canary'>('stable');
   const [relUrl, setRelUrl] = useState('');
-  const [relFileName, setRelFileName] = useState('HUMERA-PRO-Setup-1.1.2.exe');
+  const [relFileName, setRelFileName] = useState('TATKAL-PRO-Setup-1.1.2.exe');
   const [relFileSize, setRelFileSize] = useState('');
   const [relSha, setRelSha] = useState('');
   const [relMinVer, setRelMinVer] = useState('1.1.0');
@@ -272,7 +272,7 @@ export function OwnerDashboard() {
 
   return (
     <DashboardShell
-      title="SPEED PRO — Owner Master Console"
+      title="TATKAL PRO — Owner Master Console"
       subtitle="Global hierarchy control, multi-tier license analytics, quota pools, releases, and audit governance"
       navItems={navItems}
       activeTab={activeTab}
@@ -950,7 +950,7 @@ export function OwnerDashboard() {
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Trusted Download URL (GitHub Release / R2 HTTPS)</label>
-                <input className="input-field" type="url" required value={relUrl} onChange={(e) => setRelUrl(e.target.value)} placeholder="https://github.com/Halim-glitch/1111112/releases/download/v1.1.2/HUMERA-PRO-Setup-1.1.2.exe" />
+                <input className="input-field" type="url" required value={relUrl} onChange={(e) => setRelUrl(e.target.value)} placeholder="https://github.com/Halim-glitch/1111112/releases/download/v1.1.2/TATKAL-PRO-Setup-1.1.2.exe" />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>SHA-256 (64 hex chars)</label>
@@ -1075,7 +1075,7 @@ export function OwnerDashboard() {
                   type="url"
                   value={downloadSetupUrl}
                   onChange={(e) => setDownloadSetupUrl(e.target.value)}
-                  placeholder="https://github.com/.../HUMERA-PRO-Setup-1.1.1.exe"
+                  placeholder="https://github.com/.../TATKAL-PRO-Setup-1.1.1.exe"
                 />
               </div>
               <div>
@@ -1087,7 +1087,7 @@ export function OwnerDashboard() {
                   type="url"
                   value={updateSetupUrl}
                   onChange={(e) => setUpdateSetupUrl(e.target.value)}
-                  placeholder="https://github.com/.../HUMERA-PRO-Updater-2.2.0.exe"
+                  placeholder="https://github.com/.../TATKAL-PRO-Updater-2.2.0.exe"
                 />
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

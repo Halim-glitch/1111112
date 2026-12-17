@@ -7,13 +7,13 @@ export function BrandLogo({
 }) {
   const src =
     variant === 'dark'
-      ? '/brand/speed-pro-logo-dark-text.svg'
-      : '/brand/speed-pro-logo-light-text.svg';
+      ? '/brand/tatkal-pro-logo-dark-text.svg'
+      : '/brand/tatkal-pro-logo-light-text.svg';
 
   return (
     <img
       src={src}
-      alt="SPEED PRO"
+      alt="TATKAL PRO"
       style={{
         height,
         width: 'auto',

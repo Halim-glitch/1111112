@@ -1902,7 +1902,7 @@ async function testProxy() {
 
 async function bootstrap() {
   if (!window.ocean) {
-    toast('SPEED PRO bridge missing');
+    toast('TATKAL PRO bridge missing');
     return;
   }
 
@@ -1920,17 +1920,17 @@ async function bootstrap() {
 
   // Toolbar shell: show immediately — heavy work only in modal window
   if (SHELL.view === 'toolbar') {
-    console.log('[SPEED PRO] Toolbar ready');
+    console.log('[TATKAL PRO] Toolbar ready');
     return;
   }
 
   try {
     if (window.OceanStations) {
       const n = await window.OceanStations.initStationAutocomplete();
-      console.log('[SPEED PRO] Stations loaded:', n);
+      console.log('[TATKAL PRO] Stations loaded:', n);
     }
   } catch (e) {
-    console.error('[SPEED PRO] Station list failed', e);
+    console.error('[TATKAL PRO] Station list failed', e);
     toast('Station list load failed');
   }
 
@@ -1969,7 +1969,7 @@ async function bootstrap() {
     activateModalLocal(startModal);
     if (startModal === 'book') ensureDefaultJourneyDate();
   }
-  console.log('[SPEED PRO] Modal ready:', startModal);
+  console.log('[TATKAL PRO] Modal ready:', startModal);
 }
 
 function findStationFullNameByCode(code) {

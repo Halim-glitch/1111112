@@ -6,7 +6,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
     />
-    <title>SPEED PRO Ticket Panel</title>
+    <title>TATKAL PRO Ticket Panel</title>
     <style>
       :root {
         color-scheme: dark;
@@ -187,7 +187,7 @@
         -webkit-app-region: no-drag;
       }
 
-      /* Success-only center brand: SPEED PRO + taper line */
+      /* Success-only center brand: TATKAL PRO + taper line */
       .ocean-brand {
         display: none;
         position: absolute;
@@ -984,6 +984,208 @@
         color: #fde68a;
       }
 
+      /* ── Light Theme Redesign for Booking Success View (body.is-success) ── */
+      body.is-success .panel {
+        border-color: #10b981;
+        background:
+          radial-gradient(80% 55% at 50% 0%, rgba(16, 185, 129, 0.14), transparent 62%),
+          radial-gradient(60% 45% at 10% 100%, rgba(14, 165, 233, 0.12), transparent 60%),
+          linear-gradient(165deg, #ffffff 0%, #f0fdf4 55%, #ecfeff 100%);
+        box-shadow:
+          inset 0 0 0 1px rgba(16, 185, 129, 0.25),
+          inset 0 1px 0 #ffffff,
+          0 4px 16px rgba(15, 23, 42, 0.14);
+      }
+      body.is-success .panel::before {
+        background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.75) 50%, transparent);
+        opacity: 0.9;
+      }
+      body.is-success .panel::after {
+        background: linear-gradient(90deg, rgba(14, 165, 233, 0.55), rgba(16, 185, 129, 0.65), rgba(2, 132, 199, 0.55));
+        opacity: 0.85;
+      }
+      body.is-success .panel-head {
+        background: linear-gradient(90deg, #dcfce7 0%, #e0f2fe 100%);
+        border-bottom: 1px solid #86efac;
+        box-shadow: inset 0 1px 0 #ffffff;
+      }
+      body.is-success .panel-head-left {
+        border-right-color: rgba(15, 23, 42, 0.12);
+      }
+      body.is-success .panel-pc-icon {
+        background: radial-gradient(circle at 35% 30%, #38bdf8, #0284c7 72%, #0369a1 100%);
+        border-color: #0284c7;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 1px 4px rgba(2, 132, 199, 0.35);
+      }
+      body.is-success .panel-title {
+        color: #0f172a;
+        text-shadow: none;
+      }
+      body.is-success .ocean-brand-name {
+        background: linear-gradient(90deg, #047857 0%, #0369a1 58%, #0f172a 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: none;
+      }
+      body.is-success .ocean-brand-rule svg path { fill: #0284c7; }
+      body.is-success .ocean-brand-rule svg circle { fill: #10b981; }
+      body.is-success .pair-badge {
+        background: linear-gradient(180deg, #ffffff 0%, #dcfce7 100%);
+        border-color: #16a34a;
+        color: #14532d;
+        box-shadow: 0 1px 3px rgba(22, 163, 74, 0.18);
+      }
+      body.is-success .pair-label,
+      body.is-success .pair-num {
+        color: #14532d;
+        text-shadow: none;
+      }
+      body.is-success .panel-power {
+        background: #ffffff;
+        border-color: rgba(220, 38, 38, 0.45);
+        box-shadow: 0 1px 3px rgba(220, 38, 38, 0.15);
+      }
+      body.is-success .status-bar.is-success-status {
+        background: linear-gradient(90deg, #ecfdf5 0%, #d1fae5 100%);
+        border-color: #10b981;
+        box-shadow: inset 0 1px 0 #ffffff, 0 1px 4px rgba(16, 185, 129, 0.16);
+      }
+      body.is-success .status-success-text {
+        color: #065f46;
+      }
+      body.is-success .status-pnr {
+        background: #ffffff;
+        color: #047857;
+        border: 1px solid #34d399;
+        text-shadow: none;
+      }
+      body.is-success .summary {
+        background: linear-gradient(90deg, #eff6ff 0%, #e0f2fe 100%);
+        border-color: #7dd3fc;
+        box-shadow: inset 0 1px 0 #ffffff;
+      }
+      body.is-success .summary::after {
+        background: repeating-linear-gradient(
+          -55deg,
+          rgba(56, 189, 248, 0.18) 0px,
+          rgba(56, 189, 248, 0.18) 3px,
+          transparent 3px,
+          transparent 6px
+        );
+      }
+      body.is-success .summary-train-icon {
+        filter: none;
+      }
+      body.is-success .summary-train-icon svg path {
+        fill: #0284c7 !important;
+      }
+      body.is-success .summary-text {
+        color: #0f172a;
+        text-shadow: none;
+      }
+      body.is-success .summary-date {
+        color: #0369a1;
+        text-shadow: none;
+      }
+      body.is-success .field-pill {
+        background: #ffffff;
+        border-color: #cbd5e1;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      }
+      body.is-success .field-pill::after {
+        border-right-color: #334155;
+        border-bottom-color: #334155;
+        filter: none;
+      }
+      body.is-success .field-pill select {
+        color: #0f172a;
+      }
+      body.is-success .field-pill select option {
+        background: #ffffff;
+        color: #0f172a;
+      }
+      body.is-success .field-pill--id .field-pill-icon svg path {
+        fill: #0284c7 !important;
+        filter: none;
+      }
+      body.is-success .field-pill--pay {
+        background: #faf5ff;
+        border-color: #d8b4fe;
+      }
+      body.is-success .field-pill--pay .field-pill-icon {
+        filter: none;
+      }
+      body.is-success .field-pill--pay .field-pill-icon svg path {
+        fill: #7e22ce !important;
+      }
+      body.is-success .field-pill--ip {
+        background: #f0f9ff;
+        border-color: #7dd3fc;
+      }
+      body.is-success .field-pill--ip .field-pill-icon {
+        filter: none;
+      }
+      body.is-success .field-pill--ip .field-pill-icon svg path {
+        fill: #0284c7 !important;
+      }
+      body.is-success .field-pill--quota {
+        background: #eef2ff;
+        border-color: #a5b4fc;
+      }
+      body.is-success .field-pill--quota .field-pill-icon {
+        filter: none;
+      }
+      body.is-success .field-pill--quota .field-pill-icon svg path {
+        fill: #4338ca !important;
+      }
+      body.is-success .field-pill--method {
+        background: #ecfdf5;
+        border-color: #4ade80;
+        box-shadow: 0 1px 3px rgba(34, 197, 94, 0.16);
+      }
+      body.is-success .field-pill--method select {
+        color: #065f46;
+      }
+      body.is-success .field-pill--method .field-pill-icon {
+        filter: none;
+      }
+      body.is-success .field-pill--method .field-pill-icon svg path {
+        fill: #16a34a !important;
+      }
+      body.is-success .field-pill--method .field-pill-icon svg text {
+        fill: #ffffff !important;
+      }
+      body.is-success .run-clock-box {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #38bdf8;
+        box-shadow: inset 0 1px 0 #ffffff, 0 1px 4px rgba(14, 165, 233, 0.18);
+      }
+      body.is-success .run-clock.is-frozen,
+      body.is-success .run-clock {
+        color: #0369a1;
+        text-shadow: none;
+      }
+      body.is-success .run-clock-label {
+        color: #475569;
+      }
+      body.is-success .run-clock-icon svg circle,
+      body.is-success .run-clock-icon svg path {
+        stroke: #0284c7 !important;
+      }
+      body.is-success .run-metrics-box {
+        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+        border-color: #22c55e;
+        box-shadow: inset 0 1px 0 #ffffff, 0 1px 4px rgba(34, 197, 94, 0.18);
+      }
+      body.is-success .run-metrics {
+        color: #065f46;
+        text-shadow: none;
+      }
+      body.is-success .run-metrics-icon svg rect {
+        fill: #16a34a !important;
+      }
+
       .qr-overlay {
         position: fixed;
         inset: 0;
@@ -1115,7 +1317,7 @@
           <span class="panel-title" id="panelTitle">ticket</span>
         </div>
         <div class="ocean-brand" id="oceanBrand" aria-hidden="true">
-          <span class="ocean-brand-name">SPEED PRO</span>
+          <span class="ocean-brand-name">TATKAL PRO</span>
           <span class="ocean-brand-rule" aria-hidden="true">
             <svg viewBox="0 0 54 8" xmlns="http://www.w3.org/2000/svg" focusable="false">
               <path fill="#08386c" d="M1 4 L27 2.15 L27 5.85 Z"/>

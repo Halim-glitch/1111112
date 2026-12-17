@@ -99,7 +99,7 @@ export function SoftwareDownloadSection() {
               id="desktop-software-heading"
               style={{ margin: 0, fontSize: 13.5, fontWeight: 800, letterSpacing: '0.09em' }}
             >
-              HUMERA PRO DESKTOP SOFTWARE
+              TATKAL PRO DESKTOP SOFTWARE
             </h2>
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
               Signed Windows Installer Distribution

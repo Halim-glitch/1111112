@@ -57,20 +57,27 @@ function getAppIconPath() {
 const APP_ICON = getAppIconPath();
 
 /**
- * Preserve existing %APPDATA%\HUMERA PRO profile/license/SQLite data when upgrading
- * to SPEED PRO so saved credentials, tickets, installation ID, and license keys remain intact.
+ * Preserve existing %APPDATA%\SPEED PRO or %APPDATA%\HUMERA PRO profile/license/SQLite data
+ * when upgrading to TATKAL PRO so saved credentials, tickets, installation ID, and license keys remain intact.
  */
 (function preserveLegacyUserDataDir() {
   try {
     if (process.argv.some((a) => String(a).startsWith('--user-data-dir='))) return;
     const appDataDir = app.getPath('appData');
-    const speedDir = path.join(appDataDir, 'SPEED PRO');
-    const legacyDir = path.join(appDataDir, 'HUMERA PRO');
-    const speedHasDb = fs.existsSync(path.join(speedDir, 'ocean-data', 'ocean.sqlite'));
-    const speedHasLic = fs.existsSync(path.join(speedDir, 'license-state.json'));
-    const legacyExists = fs.existsSync(path.join(legacyDir, 'ocean-data', 'ocean.sqlite')) || fs.existsSync(path.join(legacyDir, 'license-state.json'));
-    if (!speedHasDb && !speedHasLic && legacyExists) {
-      app.setPath('userData', legacyDir);
+    const tatkalDir = path.join(appDataDir, 'TATKAL PRO');
+    const tatkalHasData =
+      fs.existsSync(path.join(tatkalDir, 'ocean-data', 'ocean.sqlite')) ||
+      fs.existsSync(path.join(tatkalDir, 'license-state.json'));
+    if (tatkalHasData) return;
+    for (const folder of ['SPEED PRO', 'HUMERA PRO']) {
+      const candidate = path.join(appDataDir, folder);
+      const hasData =
+        fs.existsSync(path.join(candidate, 'ocean-data', 'ocean.sqlite')) ||
+        fs.existsSync(path.join(candidate, 'license-state.json'));
+      if (hasData) {
+        app.setPath('userData', candidate);
+        return;
+      }
     }
   } catch (_) {}
 })();
@@ -725,7 +732,7 @@ function openModalShell(modalName) {
     hasShadow: true,
     resizable: true,
     autoHideMenuBar: true,
-    title: 'SPEED PRO',
+    title: 'TATKAL PRO',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload-ui.js'),
@@ -768,7 +775,7 @@ function openPhonePeTestWindow() {
     width: 520,
     height: 720,
     show: false,
-    title: 'SPEED PRO — Test PhonePe start_process',
+    title: 'TATKAL PRO — Test PhonePe start_process',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload-test-phonepe.js'),
@@ -860,7 +867,7 @@ function createNewsWindow() {
     maximizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'SPEED PRO',
+    title: 'TATKAL PRO',
     backgroundColor: '#071426',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
@@ -925,7 +932,7 @@ function createLicenseWindow() {
     minimizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'SPEED PRO',
+    title: 'TATKAL PRO',
     backgroundColor: '#050a14',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
@@ -969,7 +976,7 @@ function showLicenseNotice(type, message, detail) {
   return dialog
     .showMessageBox({
       type,
-      title: 'SPEED PRO',
+      title: 'TATKAL PRO',
       message,
       detail,
       buttons: ['OK'],
@@ -1108,7 +1115,7 @@ async function runLicenseGate() {
     const choice = await dialog
       .showMessageBox({
         type: 'error',
-        title: 'SPEED PRO',
+        title: 'TATKAL PRO',
         message: 'Unable to verify your license right now.',
         detail: `${shortReason(result)}\n\nCheck your internet connection and try again.`,
         buttons: ['Retry', 'Quit'],
@@ -1244,7 +1251,7 @@ function createControlWindow() {
     hasShadow: true,
     resizable: true,
     backgroundColor: '#00000000',
-    title: 'SPEED PRO',
+    title: 'TATKAL PRO',
     ...(APP_ICON ? { icon: APP_ICON } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload-ui.js'),
@@ -1295,7 +1302,7 @@ function createControlWindow() {
 
 
 app.whenReady().then(async () => {
-  app.setName('SPEED PRO');
+  app.setName('TATKAL PRO');
   // MUST run before preload generate — UA/sec-ch-ua must match installed Chrome
   const ver = syncChromeVersionFromSystem();
   // Generated into userData (writable) BEFORE it is registered with session-manager below.
@@ -1343,7 +1350,7 @@ app.whenReady().then(async () => {
   if (updateResult?.mandatoryBlocked) {
     await dialog.showMessageBox({
       type: 'error',
-      title: 'SPEED PRO — Mandatory Update Required',
+      title: 'TATKAL PRO — Mandatory Update Required',
       message: 'A mandatory software update could not be completed.',
       detail: `${updateResult.error || 'Please download the latest installer from https://humerasoft.co.in.'}`,
       buttons: ['Quit'],

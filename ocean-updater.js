@@ -1,5 +1,5 @@
 /**
- * SPEED PRO UPDATER — Supabase app_releases primary + R2 fallback (installed NSIS only).
+ * TATKAL PRO UPDATER — Supabase app_releases primary + R2 fallback (installed NSIS only).
  * Portable builds are skipped.
  */
 const { app, BrowserWindow, ipcMain } = require('electron');
@@ -83,7 +83,16 @@ function compareVersions(a, b) {
 function fetchText(url, timeoutMs = 20000, redirectsLeft = 4) {
   return new Promise((resolve, reject) => {
     const lib = String(url).startsWith('https') ? https : http;
-    const req = lib.get(url, { timeout: timeoutMs }, (res) => {
+    const req = lib.get(
+      url,
+      {
+        timeout: timeoutMs,
+        headers: {
+          'Cache-Control': 'no-cache, no-store, max-age=0',
+          Pragma: 'no-cache',
+        },
+      },
+      (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         if (redirectsLeft <= 0) {
@@ -286,7 +295,7 @@ function createUpdaterWindow() {
     minimizable: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'SPEED PRO',
+    title: 'TATKAL PRO',
     backgroundColor: '#0b1220',
     ...(icon ? { icon } : {}),
     webPreferences: {
@@ -307,7 +316,9 @@ function createUpdaterWindow() {
 }
 
 async function fetchSupabaseReleaseManifest() {
-  const raw = await fetchText(SUPABASE_LATEST_RELEASE_URL, 10000);
+  const endpoint = new URL(SUPABASE_LATEST_RELEASE_URL);
+  endpoint.searchParams.set('_ts', String(Date.now()));
+  const raw = await fetchText(endpoint.toString(), 10000);
   const payload = JSON.parse(raw);
   const rel = payload && payload.release;
   if (!rel || !rel.is_published || !rel.version || !rel.download_url) {
@@ -332,7 +343,9 @@ async function fetchSupabaseReleaseManifest() {
 }
 
 async function fetchR2ReleaseManifest() {
-  const raw = await fetchText(LATEST_URL);
+  const endpoint = new URL(LATEST_URL);
+  endpoint.searchParams.set('_ts', String(Date.now()));
+  const raw = await fetchText(endpoint.toString());
   const data = JSON.parse(raw);
   if (!data || !data.version) throw new Error('latest.json invalid');
   let url = String(data.url || '').trim();
@@ -360,7 +373,7 @@ async function fetchLatestManifest() {
     const supa = await fetchSupabaseReleaseManifest();
     if (supa) return supa;
   } catch (err) {
-    console.warn('[SPEED UPDATER] Supabase release metadata unavailable, falling back to R2:', err?.message || err);
+    console.warn('[TATKAL UPDATER] Supabase release metadata unavailable, falling back to R2:', err?.message || err);
   }
   return fetchR2ReleaseManifest();
 }
@@ -368,6 +381,7 @@ async function fetchLatestManifest() {
 function resolveInstalledExePath() {
   const dir = path.dirname(process.execPath);
   const candidates = [
+    path.join(dir, 'TATKAL PRO.exe'),
     path.join(dir, 'SPEED PRO.exe'),
     path.join(dir, 'HUMERA PRO.exe'),
     path.join(dir, 'HUMERA TRAVELS.exe'),
@@ -463,7 +477,7 @@ async function runUpdateFlow(manifest) {
 
     const tmpDir = path.join(app.getPath('temp'), 'ocean-updater');
     fs.mkdirSync(tmpDir, { recursive: true });
-    const dest = path.join(tmpDir, `SPEED-PRO-Setup-${manifest.version}.exe`);
+    const dest = path.join(tmpDir, `TATKAL-PRO-Setup-${manifest.version}.exe`);
 
     await downloadFile(manifest.url, dest, ({ percent, received, total }) => {
       sendToUpdater('updater:progress', {
@@ -530,11 +544,11 @@ async function runUpdateFlow(manifest) {
 async function checkAndOfferUpdate() {
   try {
     if (!isInstalledBuild()) {
-      console.log('[SPEED UPDATER] skip —', isPortableBuild() ? 'portable' : 'not packaged');
+      console.log('[TATKAL UPDATER] skip —', isPortableBuild() ? 'portable' : 'not packaged');
       return { update: false, skipped: true };
     }
     const info = await checkForUpdate();
-    console.log('[SPEED UPDATER]', info);
+    console.log('[TATKAL UPDATER]', info);
     if (!info.update) return info;
 
     const manifest = {
@@ -550,7 +564,7 @@ async function checkAndOfferUpdate() {
     }
     return { ...info, started: !!flow.ok };
   } catch (e) {
-    console.warn('[SPEED UPDATER] check failed', e?.message || e);
+    console.warn('[TATKAL UPDATER] check failed', e?.message || e);
     return { update: false, error: e?.message || String(e) };
   }
 }

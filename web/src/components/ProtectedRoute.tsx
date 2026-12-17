@@ -17,8 +17,8 @@ export function ProtectedRoute({
         <div className="cyber-grid-overlay" />
         <div className="glass-card" style={{ padding: '28px 34px', textAlign: 'center' }}>
           <div className="brand-wordmark" style={{ justifyContent: 'center', marginBottom: 10 }}>
-            <span className="brand-badge">SP</span>
-            <span className="brand-gradient-text">SPEED PRO</span>
+            <span className="brand-badge">TP</span>
+            <span className="brand-gradient-text">TATKAL PRO</span>
           </div>
           <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: 13 }}>
             Verifying session & role authorization…

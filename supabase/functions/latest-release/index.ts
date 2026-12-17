@@ -19,5 +19,8 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(req, { ok: false, error: error.message }, 500);
   }
 
-  return jsonResponse(req, { ok: true, release: data ?? null }, 200);
+  const resp = jsonResponse(req, { ok: true, release: data ?? null }, 200);
+  resp.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  resp.headers.set('Pragma', 'no-cache');
+  return resp;
 });

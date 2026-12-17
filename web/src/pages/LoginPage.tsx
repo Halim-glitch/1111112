@@ -187,7 +187,7 @@ export function LoginPage() {
 
           <button type="submit" className="btn btn-primary" disabled={submitting} style={{ marginTop: 4 }}>
             <ShieldCheck size={16} />
-            {submitting ? 'Authenticating…' : 'Login to SPEED PRO'}
+            {submitting ? 'Authenticating…' : 'Login to TATKAL PRO'}
           </button>
         </form>
 

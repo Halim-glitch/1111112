@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>SPEED PRO Direct Booking Host</title>
+  <title>TATKAL PRO Direct Booking Host</title>
   <style>
     html, body { margin: 0; background: #111; color: #0f0; font: 13px monospace; }
     #log { padding: 12px; white-space: pre-wrap; word-break: break-word; max-height: 40vh; overflow: auto; }
@@ -11,7 +11,7 @@
   </style>
 </head>
 <body>
-  <div id="log">SPEED PRO Direct Host ready (Token Manager popup-parity)…</div>
+  <div id="log">TATKAL PRO Direct Host ready (Token Manager popup-parity)…</div>
   <div id="qrWrap"></div>
   <script src="inject/booking_direct.js"></script>
   <script src="inject/qr_flow_filelog.js"></script>
@@ -24,7 +24,7 @@
       const logEl = document.getElementById('log');
       function uiLog(msg) {
         const line = String(msg);
-        console.log('[SPEED PRO DirectHost]', line);
+        console.log('[TATKAL PRO DirectHost]', line);
         logEl.textContent = line + '\n' + logEl.textContent.slice(0, 4000);
         try {
           if (window.oceanDirectHost && typeof window.oceanDirectHost.status === 'function') {
@@ -345,7 +345,7 @@
         }
       };
 
-      document.title = 'SPEED PRO Direct Host';
+      document.title = 'TATKAL PRO Direct Host';
     })();
   </script>
 </body>

@@ -194,7 +194,7 @@ export function DashboardShell({
                     Welcome to {profile.full_name?.trim() || formatUsername(profile.email)}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Signed in as {ROLE_LABEL_MAP[profile.role]} (@{formatUsername(profile.email)}) • SPEED PRO Console
+                    Signed in as {ROLE_LABEL_MAP[profile.role]} (@{formatUsername(profile.email)}) • TATKAL PRO Console
                   </div>
                 </div>
               </div>

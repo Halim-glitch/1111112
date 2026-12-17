@@ -354,8 +354,10 @@ export function BookingSuccessGallery({
                 key={cap.id}
                 style={{
                   borderRadius: 'var(--radius-md)',
-                  border: isSelected ? '1px solid var(--cyan)' : '1px solid var(--border-glass)',
-                  background: 'rgba(15, 23, 42, 0.72)',
+                  border: isSelected ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                  background: 'linear-gradient(165deg, #ffffff 0%, #f0fdf4 55%, #ecfeff 100%)',
+                  color: '#0f172a',
+                  boxShadow: '0 8px 20px rgba(15, 23, 42, 0.16)',
                   overflow: 'hidden',
                   display: 'flex',
                   flexDirection: 'column',
@@ -365,7 +367,8 @@ export function BookingSuccessGallery({
                   style={{
                     position: 'relative',
                     height: 160,
-                    background: 'rgba(2, 6, 23, 0.85)',
+                    background: '#f8fafc',
+                    borderBottom: '1px solid #e2e8f0',
                     display: 'grid',
                     placeItems: 'center',
                     overflow: 'hidden',
@@ -381,8 +384,9 @@ export function BookingSuccessGallery({
                       alignItems: 'center',
                       padding: 4,
                       borderRadius: 6,
-                      background: 'rgba(2, 6, 23, 0.78)',
-                      border: '1px solid var(--border-glass)',
+                      background: 'rgba(255, 255, 255, 0.92)',
+                      border: '1px solid #cbd5e1',
+                      boxShadow: '0 1px 4px rgba(15, 23, 42, 0.12)',
                       cursor: 'pointer',
                     }}
                   >
@@ -401,46 +405,65 @@ export function BookingSuccessGallery({
                       onClick={() => setPreviewItem({ cap, summary: sum, url: imgUrl })}
                     />
                   ) : (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Signed preview unavailable</span>
+                    <span style={{ fontSize: 12, color: '#64748b' }}>Signed preview unavailable</span>
                   )}
                 </div>
 
-                <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12 }}>
+                <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: '#1e293b' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span className="pill pill-ok">PNR: {sum.pnr || 'BOOKED'}</span>
-                    {sum.fare && <span style={{ fontWeight: 700, color: 'var(--cyan)' }}>{sum.fare}</span>}
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        background: '#d1fae5',
+                        color: '#065f46',
+                        border: '1px solid #34d399',
+                      }}
+                    >
+                      PNR: {sum.pnr || 'BOOKED'}
+                    </span>
+                    {sum.fare && <span style={{ fontWeight: 800, color: '#0369a1' }}>{sum.fare}</span>}
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
                     {sum.ticketName || sum.trainNo || cap.file_name}
                   </div>
                   {(sum.from || sum.to) && (
-                    <div style={{ color: 'var(--text-secondary)' }}>
+                    <div style={{ color: '#334155', fontWeight: 500 }}>
                       Route: {sum.from || '—'} → {sum.to || '—'} {sum.trainNo ? `(${sum.trainNo})` : ''}
                     </div>
                   )}
-                  <div style={{ color: 'var(--text-secondary)' }}>
-                    Key: <strong>{sum.keyName || lic?.key_name || sum.keyPrefix || lic?.key_prefix || cap.license_id.slice(0, 8)}</strong>
+                  <div style={{ color: '#475569' }}>
+                    Key: <strong style={{ color: '#0f172a' }}>{sum.keyName || lic?.key_name || sum.keyPrefix || lic?.key_prefix || cap.license_id.slice(0, 8)}</strong>
                   </div>
-                  <div style={{ color: 'var(--text-secondary)' }}>
-                    Seller: <strong style={{ color: '#e2e8f0' }}>{chain.sellerLabel || `@${formatUsername(uploader?.email) || 'seller'}`}</strong>
+                  <div style={{ color: '#475569' }}>
+                    Seller: <strong style={{ color: '#0f172a' }}>{chain.sellerLabel || `@${formatUsername(uploader?.email) || 'seller'}`}</strong>
                   </div>
                   {chain.adminLabel && (
-                    <div style={{ color: 'var(--text-secondary)' }}>
-                      Admin: <strong style={{ color: 'var(--cyan)' }}>{chain.adminLabel}</strong>
+                    <div style={{ color: '#475569' }}>
+                      Admin: <strong style={{ color: '#0369a1' }}>{chain.adminLabel}</strong>
                     </div>
                   )}
-                  <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                  <div style={{ color: '#64748b', fontSize: 11 }}>
                     Device: {sum.deviceName || 'Desktop'}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, gap: 6 }}>
-                    <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                    <span style={{ color: '#64748b', fontSize: 11 }}>
                       {new Date(cap.created_at).toLocaleString()}
                     </span>
                     <div style={{ display: 'flex', gap: 6 }}>
                       {imgUrl && (
                         <button
                           type="button"
-                          className="btn btn-secondary btn-sm"
+                          className="btn btn-sm"
+                          style={{
+                            background: '#e0f2fe',
+                            color: '#0369a1',
+                            border: '1px solid #7dd3fc',
+                          }}
                           onClick={() => setPreviewItem({ cap, summary: sum, url: imgUrl })}
                         >
                           <Eye size={12} /> View
