@@ -243,9 +243,10 @@ function renderSuccessStatus(text) {
       pnrMasked = maskPnrDigits(pnrOnly[1]);
       head =
         t.replace(/\s*[·\-–—]?\s*\bPNR[=:\s]+\d{3,}.*$/i, '').trim() ||
-        'Success By HUMERA';
+        'Success By HUMERA PRO';
     }
   }
+  head = head.replace(/\b(?:HUMERA TRAVELS|OCEAN)\b/gi, 'HUMERA PRO');
   statusBar.classList.remove('is-error-status');
   statusBar.classList.add('is-success-status');
   statusBar.innerHTML =

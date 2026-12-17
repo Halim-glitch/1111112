@@ -1902,7 +1902,7 @@ async function testProxy() {
 
 async function bootstrap() {
   if (!window.ocean) {
-    toast('Ocean bridge missing');
+    toast('HUMERA PRO bridge missing');
     return;
   }
 
