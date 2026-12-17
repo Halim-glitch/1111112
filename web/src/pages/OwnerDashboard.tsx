@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import {
   adjustOwnerQuota,
+  deleteAppRelease,
   deleteLicenseKey,
   fetchAccessibleLicenses,
   fetchAllReleases,
@@ -101,6 +102,7 @@ export function OwnerDashboard() {
   const [relLatest, setRelLatest] = useState(true);
   const [relMandatory, setRelMandatory] = useState(false);
   const [relPublished, setRelPublished] = useState(true);
+  const [deletingReleaseId, setDeletingReleaseId] = useState<string | null>(null);
 
   // Settings form
   const [licenseFormat, setLicenseFormat] = useState('HUMERA-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX');
@@ -247,6 +249,24 @@ export function OwnerDashboard() {
       await loadData();
     } catch (err) {
       setError((err as Error).message);
+    }
+  };
+
+  const handleDeleteRelease = async (rel: AppRelease) => {
+    if (!window.confirm(`Delete release v${rel.version} (${rel.release_channel}) from the portal? This only removes the release entry and will NOT delete any local files.`)) {
+      return;
+    }
+    setDeletingReleaseId(rel.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await deleteAppRelease(rel.id);
+      setNotice(`Deleted release v${rel.version} (${rel.release_channel}).`);
+      await loadData();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setDeletingReleaseId(null);
     }
   };
 
@@ -986,15 +1006,18 @@ export function OwnerDashboard() {
             </p>
             <form onSubmit={handleSaveRelease} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Download / Update URL (HTTPS)</label>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Download / Update URL (Direct HTTPS .exe link)</label>
                 <input
                   className="input-field"
                   type="url"
                   required
                   value={relUrl}
                   onChange={(e) => setRelUrl(e.target.value)}
-                  placeholder="https://github.com/Halim-glitch/1111112/releases/download/v2.2.0/TATKAL-PRO-Setup-2.2.0.exe"
+                  placeholder="https://github.com/Halim-glitch/1111112/releases/download/v2.2.0/TATKAL-PRO-Updater-2.2.0.exe"
                 />
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  Use a direct binary <code>.exe</code> link (such as GitHub Releases or R2). Web preview links (e.g. Gofile page URLs) return HTML instead of an executable.
+                </div>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Version (optional — auto if blank)</label>
@@ -1032,7 +1055,7 @@ export function OwnerDashboard() {
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Version</th><th>Channel</th><th>Flags</th><th>SHA-256</th><th>URL</th></tr>
+                  <tr><th>Version</th><th>Channel</th><th>Flags</th><th>SHA-256</th><th>URL / File</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                   {releases.map((r) => (
@@ -1047,7 +1070,20 @@ export function OwnerDashboard() {
                         </div>
                       </td>
                       <td className="mono" style={{ fontSize: 11 }}>{r.sha256 ? `${r.sha256.slice(0, 16)}…` : 'Auto (URL)'}</td>
-                      <td style={{ fontSize: 11.5 }}>{r.file_name}</td>
+                      <td style={{ fontSize: 11.5, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.download_url}>
+                        {r.file_name}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={deletingReleaseId === r.id}
+                          onClick={() => void handleDeleteRelease(r)}
+                        >
+                          <Trash2 size={13} />
+                          {deletingReleaseId === r.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

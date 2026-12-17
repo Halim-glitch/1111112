@@ -556,6 +556,14 @@ export async function updateSystemSetting(key: string, value: unknown) {
   return data;
 }
 
+export async function deleteAppRelease(releaseId: string) {
+  const { data, error } = await supabase.rpc('delete_app_release', {
+    p_release_id: releaseId,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; deleted_id: string; version: string };
+}
+
 export async function fetchAuditLogs() {
   const { data, error } = await supabase
     .from('system_audit_logs')

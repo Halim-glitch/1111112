@@ -1354,17 +1354,20 @@ app.whenReady().then(async () => {
     return;
   }
   if (updateResult?.mandatoryBlocked) {
-    await dialog.showMessageBox({
-      type: 'error',
-      title: 'TATKAL PRO — Mandatory Update Required',
-      message: 'A mandatory software update could not be completed.',
-      detail: `${updateResult.error || 'Please download the latest installer from https://humerasoft.co.in.'}`,
-      buttons: ['Quit'],
+    const choice = await dialog.showMessageBox({
+      type: 'warning',
+      title: 'TATKAL PRO — Update Failed',
+      message: 'The mandatory update could not be downloaded or verified.',
+      detail: `${updateResult.error || 'Please download the latest installer from https://humera-pro.vercel.app.'}\n\nIf the published update URL is invalid or temporarily unreachable, you can continue to the app or quit.`,
+      buttons: ['Continue to App', 'Quit'],
       defaultId: 0,
+      cancelId: 1,
       noLink: true,
-    }).catch(() => {});
-    app.quit();
-    return;
+    }).catch(() => ({ response: 1 }));
+    if (choice.response === 1) {
+      app.quit();
+      return;
+    }
   }
 
   console.log('[HUMERA] License gate — verifying license before opening the main app');

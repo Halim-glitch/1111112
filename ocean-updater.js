@@ -124,8 +124,25 @@ function fetchText(url, timeoutMs = 20000, redirectsLeft = 4) {
  * Resumable download: writes to `<destPath>.part`, resumes via HTTP Range on interrupted
  * transfers, and atomically renames to `destPath` upon completion.
  */
+function normalizeDirectDownloadUrl(rawUrl) {
+  const u = new URL(String(rawUrl).trim());
+  // Convert Google Drive /file/d/<ID>/view links to direct binary download URL
+  if (u.hostname === 'drive.google.com') {
+    const m = u.pathname.match(/\/file\/d\/([^/]+)/);
+    if (m && m[1]) {
+      return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(m[1])}&export=download&confirm=t`;
+    }
+    const idParam = u.searchParams.get('id');
+    if (idParam) {
+      return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(idParam)}&export=download&confirm=t`;
+    }
+  }
+  return u.toString();
+}
+
 function downloadFile(url, destPath, onProgress, redirectsLeft = 5) {
   return new Promise((resolve, reject) => {
+    const resolvedUrl = normalizeDirectDownloadUrl(url);
     const partPath = `${destPath}.part`;
     let existingSize = 0;
     try {
@@ -136,14 +153,17 @@ function downloadFile(url, destPath, onProgress, redirectsLeft = 5) {
       existingSize = 0;
     }
 
-    const parsed = new URL(url);
+    const parsed = new URL(resolvedUrl);
     if (parsed.protocol !== 'https:' && parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
       reject(new Error('Update download URL must use HTTPS'));
       return;
     }
 
     const lib = parsed.protocol === 'https:' ? https : http;
-    const headers = existingSize > 0 ? { Range: `bytes=${existingSize}-` } : {};
+    const headers = {
+      'User-Agent': 'TATKAL-PRO-Updater/1.1',
+      ...(existingSize > 0 ? { Range: `bytes=${existingSize}-` } : {}),
+    };
     let file = null;
     let settled = false;
 
@@ -161,14 +181,14 @@ function downloadFile(url, destPath, onProgress, redirectsLeft = 5) {
       reject(err);
     };
 
-    const req = lib.get(url, { timeout: 120000, headers }, (res) => {
+    const req = lib.get(resolvedUrl, { timeout: 120000, headers }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         if (redirectsLeft <= 0) {
           fail(new Error('Too many redirects'), false);
           return;
         }
-        const nextUrl = new URL(res.headers.location, url).toString();
+        const nextUrl = new URL(res.headers.location, resolvedUrl).toString();
         downloadFile(nextUrl, destPath, onProgress, redirectsLeft - 1).then(resolve, reject);
         return;
       }
@@ -179,13 +199,25 @@ function downloadFile(url, destPath, onProgress, redirectsLeft = 5) {
         try {
           fs.unlinkSync(partPath);
         } catch (_) {}
-        downloadFile(url, destPath, onProgress, redirectsLeft).then(resolve, reject);
+        downloadFile(resolvedUrl, destPath, onProgress, redirectsLeft).then(resolve, reject);
         return;
       }
 
       if (res.statusCode !== 200 && res.statusCode !== 206) {
         res.resume();
-        fail(new Error(`Download HTTP ${res.statusCode}`), false);
+        fail(new Error(`Download failed with HTTP ${res.statusCode}`), false);
+        return;
+      }
+
+      const contentType = String(res.headers['content-type'] || '').toLowerCase();
+      if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
+        res.resume();
+        fail(
+          new Error(
+            'Update URL returned a web page (HTML) instead of a direct .exe installer. Please use a direct .exe download link (such as GitHub Releases or R2).'
+          ),
+          false
+        );
         return;
       }
 
@@ -509,14 +541,26 @@ async function runUpdateFlow(manifest) {
       // Verify file is a real Windows PE executable ('MZ') and non-trivial size
       const stat = fs.statSync(dest);
       const fd = fs.openSync(dest, 'r');
-      const hdr = Buffer.alloc(2);
-      fs.readSync(fd, hdr, 0, 2, 0);
+      const hdr = Buffer.alloc(64);
+      const bytesRead = fs.readSync(fd, hdr, 0, 64, 0);
       fs.closeSync(fd);
-      if (stat.size < 1024 * 1024 || hdr.toString('ascii') !== 'MZ') {
+      const magic = hdr.slice(0, 2).toString('ascii');
+      const preview = hdr.slice(0, bytesRead).toString('utf8').trimStart().toLowerCase();
+      if (magic !== 'MZ' || stat.size < 1024 * 1024) {
         try {
           fs.unlinkSync(dest);
         } catch (_) {}
-        throw new Error('Downloaded file is not a valid Windows installer (.exe)');
+        try {
+          fs.unlinkSync(`${dest}.part`);
+        } catch (_) {}
+        if (preview.startsWith('<!doctype') || preview.startsWith('<html') || preview.startsWith('{')) {
+          throw new Error(
+            'Update URL returned an HTML/JSON page instead of a direct .exe installer. Please use a direct .exe download link.'
+          );
+        }
+        throw new Error(
+          `Downloaded file is not a valid Windows installer (.exe) [size=${stat.size} bytes, header=${magic || 'unknown'}]`
+        );
       }
     }
 
