@@ -23,11 +23,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const inflightRef = useRef<{ userId: string; promise: Promise<Profile | null> } | null>(null);
+  const profileRef = useRef<Profile | null>(null);
+  const updateProfileState = useCallback((next: Profile | null) => {
+    profileRef.current = next;
+    setProfile(next);
+  }, []);
 
   const loadProfileForSession = useCallback(async (activeSession: Session | null): Promise<Profile | null> => {
     if (!activeSession?.user) {
       inflightRef.current = null;
-      setProfile(null);
+      updateProfileState(null);
       return null;
     }
 
@@ -48,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           await supabase.auth.signOut();
           setSession(null);
-          setProfile(null);
+          updateProfileState(null);
           return null;
         }
 
@@ -62,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           await supabase.auth.signOut();
           setSession(null);
-          setProfile(null);
+          updateProfileState(null);
           return null;
         }
         if (!prof.is_active) {
@@ -74,16 +79,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           await supabase.auth.signOut();
           setSession(null);
-          setProfile(null);
+          updateProfileState(null);
           return null;
         }
         setAuthError(null);
         setSession(activeSession);
-        setProfile(prof);
+        updateProfileState(prof);
         return prof;
       } catch (err) {
         setAuthError((err as Error).message || 'Failed to validate account profile.');
-        setProfile(null);
+        updateProfileState(null);
         return null;
       } finally {
         if (inflightRef.current?.userId === uid) {
@@ -113,12 +118,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
       if (event === 'SIGNED_OUT' || !nextSession?.user) {
         setSession(null);
-        setProfile(null);
+        updateProfileState(null);
         setLoading(false);
         return;
       }
       setSession(nextSession);
-      setLoading(true);
+      if (event === 'TOKEN_REFRESHED') {
+        void loadProfileForSession(nextSession);
+        return;
+      }
+      setLoading((prevLoading) => prevLoading || !profileRef.current || profileRef.current.id !== nextSession.user.id);
       void loadProfileForSession(nextSession).finally(() => {
         if (mounted) setLoading(false);
       });
@@ -128,7 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadProfileForSession]);
+  }, [loadProfileForSession, updateProfileState]);
 
   const refreshProfile = useCallback(
     async (overrideSession?: Session | null) => {
@@ -147,8 +156,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     inflightRef.current = null;
     await supabase.auth.signOut();
     setSession(null);
-    setProfile(null);
-  }, []);
+    updateProfileState(null);
+  }, [updateProfileState]);
 
   return (
     <AuthContext.Provider

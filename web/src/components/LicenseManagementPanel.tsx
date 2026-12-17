@@ -159,12 +159,15 @@ export function LicenseManagementPanel({
     });
   }, [licenses, search, statusFilter, memberEmailMap]);
 
-  const validateCustomKeyAndName = async (rawCustomKey: string, rawName: string): Promise<boolean> => {
+  const validateCustomKeyAndName = async (
+    rawCustomKey: string,
+    rawName: string,
+  ): Promise<{ available: boolean; message?: string }> => {
     const cleanKey = rawCustomKey.trim().toUpperCase();
     const cleanName = rawName.trim();
     if (!cleanKey && !cleanName) {
       setKeyAvailStatus(null);
-      return true;
+      return { available: true };
     }
     setKeyAvailStatus({ checking: true, available: true, message: 'Checking key uniqueness…' });
     try {
@@ -172,17 +175,18 @@ export function LicenseManagementPanel({
         customKey: cleanKey || null,
         keyName: cleanName || null,
       });
+      const msg = chk.available
+        ? `${cleanKey ? `Custom key "${cleanKey}"` : `Name "${cleanName}"`} is available.`
+        : chk.reason || 'That custom key or name already exists. Please choose another.';
       setKeyAvailStatus({
         checking: false,
         available: chk.available,
-        message: chk.available
-          ? `${cleanKey ? `Custom key "${cleanKey}"` : `Name "${cleanName}"`} is available.`
-          : chk.reason || 'That custom key or name already exists. Please choose another.',
+        message: msg,
       });
-      return chk.available;
+      return { available: chk.available, message: msg };
     } catch {
       setKeyAvailStatus(null);
-      return true;
+      return { available: true };
     }
   };
 
@@ -200,12 +204,9 @@ export function LicenseManagementPanel({
       const cleanCustomKey = customKey.trim().toUpperCase();
       const cleanName = keyName.trim();
       if (cleanCustomKey || cleanName) {
-        const ok = await validateCustomKeyAndName(cleanCustomKey, cleanName);
-        if (!ok) {
-          setActionError(
-            keyAvailStatus?.message ||
-              `License key or name already exists. Please choose another.`,
-          );
+        const chk = await validateCustomKeyAndName(cleanCustomKey, cleanName);
+        if (!chk.available) {
+          setActionError(chk.message || 'License key or name already exists. Please choose another.');
           setGenerating(false);
           return;
         }
