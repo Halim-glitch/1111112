@@ -7,6 +7,7 @@ import type {
   InstallerLinks,
   KeyLog,
   LicenseKey,
+  LoginPublicConfig,
   OwnerAnalytics,
   PaymentSettlement,
   PortalNotification,
@@ -434,11 +435,9 @@ export async function fetchKeyLogs(licenseId?: string): Promise<KeyLog[]> {
 }
 
 export async function fetchEvidenceForLicense(licenseId: string): Promise<ImageCapture[]> {
-  const { data, error } = await supabase
-    .from('image_captures')
-    .select('*')
-    .eq('license_id', licenseId)
-    .order('created_at', { ascending: false });
+  const { data, error } = await supabase.rpc('get_license_evidence', {
+    p_license_id: licenseId,
+  });
   if (error) throw error;
   return (data ?? []) as ImageCapture[];
 }
@@ -604,6 +603,51 @@ export async function fetchPortalRulesConfig(): Promise<PortalRulesConfig> {
     demoKeysEnabled: Boolean(findVal('demo_keys_enabled')),
     demoKeyDurationDays: Math.min(30, Math.max(1, Number(findVal('demo_key_duration_days') ?? 2) || 2)),
     allowSellerDeviceReset: Boolean(findVal('allow_seller_device_reset')),
+    promoOfferEnabled: Boolean(findVal('promo_offer_enabled')),
+    promoOfferBuyCount: Math.max(1, Number(findVal('promo_offer_buy_count') ?? 10) || 10),
+    promoOfferFreeCount: Math.max(1, Number(findVal('promo_offer_free_count') ?? 2) || 2),
+    loginDemoCreateEnabled: findVal('login_demo_create_enabled') === undefined ? true : Boolean(findVal('login_demo_create_enabled')),
+  };
+}
+
+export async function fetchLoginPublicConfig(): Promise<LoginPublicConfig> {
+  const { data, error } = await supabase.rpc('get_login_public_config');
+  if (error) {
+    return { login_demo_create_enabled: false, demo_key_duration_days: 2 };
+  }
+  const obj = (data ?? {}) as Partial<LoginPublicConfig>;
+  return {
+    login_demo_create_enabled: Boolean(obj.login_demo_create_enabled),
+    demo_key_duration_days: Math.min(30, Math.max(1, Number(obj.demo_key_duration_days ?? 2) || 2)),
+  };
+}
+
+export async function createLoginDemoKey(): Promise<{
+  ok: boolean;
+  id: string;
+  key: string;
+  duration_days: number;
+  expires_at: string;
+}> {
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-login-demo-key`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
+    },
+    body: JSON.stringify({}),
+  });
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok || !body.ok) {
+    throw new Error(typeof body.error === 'string' ? body.error : 'Could not create demo key.');
+  }
+  return body as {
+    ok: boolean;
+    id: string;
+    key: string;
+    duration_days: number;
+    expires_at: string;
   };
 }
 
@@ -708,12 +752,7 @@ export async function togglePortalNotification(id: string, isActive: boolean) {
 }
 
 export async function fetchBookingSuccessCaptures(): Promise<ImageCapture[]> {
-  const { data, error } = await supabase
-    .from('image_captures')
-    .select('*')
-    .eq('capture_type', 'booking_success')
-    .order('created_at', { ascending: false })
-    .limit(200);
+  const { data, error } = await supabase.rpc('get_booking_success_captures');
   if (error) throw error;
   return (data ?? []) as ImageCapture[];
 }

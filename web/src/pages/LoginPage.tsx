@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Download, ExternalLink, Eye, EyeOff, Lock, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Eye, EyeOff, KeyRound, Lock, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getRememberPreference, setRememberPreference, supabase } from '../lib/supabase';
-import { fetchPortalInstallerLinks } from '../lib/api';
-import { type InstallerLinks, ROLE_ROUTE_MAP, usernameToAuthEmail } from '../lib/types';
+import { createLoginDemoKey, fetchLoginPublicConfig, fetchPortalInstallerLinks } from '../lib/api';
+import { type InstallerLinks, type LoginPublicConfig, ROLE_ROUTE_MAP, usernameToAuthEmail } from '../lib/types';
 import { BrandLogo } from '../components/BrandLogo';
 
 export function LoginPage() {
@@ -21,10 +21,21 @@ export function LoginPage() {
     download_setup_url: '',
     update_setup_url: '',
   });
+  const [loginDemoConfig, setLoginDemoConfig] = useState<LoginPublicConfig>({
+    login_demo_create_enabled: false,
+    demo_key_duration_days: 2,
+  });
+  const [creatingDemo, setCreatingDemo] = useState(false);
+  const [demoKeyResult, setDemoKeyResult] = useState<{ key: string; duration_days: number } | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [copiedDemo, setCopiedDemo] = useState(false);
 
   useEffect(() => {
     void fetchPortalInstallerLinks()
       .then(setInstallerLinks)
+      .catch(() => {});
+    void fetchLoginPublicConfig()
+      .then(setLoginDemoConfig)
       .catch(() => {});
   }, []);
 
@@ -70,6 +81,26 @@ export function LoginPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleCreateLoginDemoKey = async () => {
+    setDemoError(null);
+    setCreatingDemo(true);
+    try {
+      const res = await createLoginDemoKey();
+      setDemoKeyResult({ key: res.key, duration_days: res.duration_days });
+    } catch (err) {
+      setDemoError((err as Error).message || 'Could not create demo key.');
+    } finally {
+      setCreatingDemo(false);
+    }
+  };
+
+  const handleCopyDemoKey = async () => {
+    if (!demoKeyResult?.key) return;
+    await navigator.clipboard.writeText(demoKeyResult.key);
+    setCopiedDemo(true);
+    setTimeout(() => setCopiedDemo(false), 1600);
   };
 
   const activeError = error || authError;
@@ -251,6 +282,59 @@ export function LoginPage() {
               </span>
             )}
           </div>
+
+          {loginDemoConfig.login_demo_create_enabled && (
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void handleCreateLoginDemoKey()}
+                disabled={creatingDemo}
+                style={{
+                  borderColor: 'rgba(168, 85, 247, 0.55)',
+                  background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(14, 165, 233, 0.16))',
+                  color: '#f8fafc',
+                }}
+              >
+                <KeyRound size={15} />
+                {creatingDemo ? 'Generating Demo Key…' : 'Demo Key Create'}
+              </button>
+
+              {demoError && (
+                <div className="pill pill-danger" role="alert" style={{ padding: '8px 12px', borderRadius: 10 }}>
+                  {demoError}
+                </div>
+              )}
+
+              {demoKeyResult && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(52, 211, 153, 0.5)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#6ee7b7', textTransform: 'uppercase' }}>
+                      Demo Key ({demoKeyResult.duration_days} Days)
+                    </div>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 900, letterSpacing: '0.08em', color: '#ffffff' }}>
+                      {demoKeyResult.key}
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleCopyDemoKey()}>
+                    {copiedDemo ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedDemo ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </main>
     </div>

@@ -62,11 +62,21 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { ok: true, urls: {} }, 200);
     }
 
-    // RLS on image_captures via userClient enforces branch isolation automatically
-    const { data: captures, error: capListErr } = await userClient
+    // RPC enforces branch isolation & active status for all 5 roles
+    const { data: allowedRows, error: allowedErr } = await userClient.rpc('get_booking_success_captures');
+    if (allowedErr) {
+      return jsonResponse(req, { ok: false, error: allowedErr.message }, 400);
+    }
+    const allowedSet = new Set((allowedRows ?? []).map((r: { id: string }) => r.id));
+    const authorizedIds = captureIds.filter((id) => allowedSet.has(id));
+    if (authorizedIds.length === 0) {
+      return jsonResponse(req, { ok: true, urls: {} }, 200);
+    }
+
+    const { data: captures, error: capListErr } = await admin
       .from('image_captures')
       .select('id, storage_path')
-      .in('id', captureIds);
+      .in('id', authorizedIds);
 
     if (capListErr) {
       return jsonResponse(req, { ok: false, error: capListErr.message }, 400);
@@ -76,7 +86,7 @@ Deno.serve(async (req: Request) => {
     for (const c of captures ?? []) {
       const { data: signed } = await admin.storage
         .from('humera-license-evidence')
-        .createSignedUrl(c.storage_path, 300);
+        .createSignedUrl(c.storage_path, 600);
       if (signed?.signedUrl) {
         urls[c.id] = signed.signedUrl;
       }
@@ -85,36 +95,43 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === 'delete_captures' || action === 'cleanup_captures') {
-    // Caller-scoped query guarantees users only delete captures inside their branch under PostgreSQL RLS
-    let query = userClient
-      .from('image_captures')
-      .select('id, storage_path, created_at')
-      .eq('capture_type', 'booking_success');
-
+    // RPC enforces branch isolation for all authorized roles
+    const { data: visibleRows, error: listErr } = await userClient.rpc('get_booking_success_captures');
+    if (listErr) {
+      return jsonResponse(req, { ok: false, error: listErr.message }, 400);
+    }
+    let candidateIds: string[] = [];
     if (action === 'delete_captures') {
-      const captureIds = Array.isArray(body.captureIds)
-        ? body.captureIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 200)
-        : [];
-      if (captureIds.length === 0) {
-        return jsonResponse(req, { ok: true, deletedCount: 0 }, 200);
-      }
-      query = query.in('id', captureIds);
+      const reqIds = new Set(
+        Array.isArray(body.captureIds)
+          ? body.captureIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 200)
+          : [],
+      );
+      candidateIds = (visibleRows ?? []).filter((r: { id: string }) => reqIds.has(r.id)).map((r: { id: string }) => r.id);
     } else {
       const deleteAll = body.deleteAll === true;
       const olderThanHours = Number(body.olderThanHours ?? 0);
-      if (!deleteAll) {
-        if (!Number.isFinite(olderThanHours) || olderThanHours <= 0) {
-          return jsonResponse(req, { ok: false, error: 'Specify olderThanHours > 0 or deleteAll: true' }, 400);
-        }
-        const cutoffIso = new Date(Date.now() - olderThanHours * 3600 * 1000).toISOString();
-        query = query.lte('created_at', cutoffIso);
+      if (!deleteAll && (!Number.isFinite(olderThanHours) || olderThanHours <= 0)) {
+        return jsonResponse(req, { ok: false, error: 'Specify olderThanHours > 0 or deleteAll: true' }, 400);
       }
-      query = query.limit(500);
+      const cutoffMs = Date.now() - olderThanHours * 3600 * 1000;
+      candidateIds = (visibleRows ?? [])
+        .filter((r: { created_at: string }) => deleteAll || Date.parse(r.created_at) <= cutoffMs)
+        .slice(0, 500)
+        .map((r: { id: string }) => r.id);
     }
 
-    const { data: targets, error: listErr } = await query;
-    if (listErr) {
-      return jsonResponse(req, { ok: false, error: listErr.message }, 400);
+    if (candidateIds.length === 0) {
+      return jsonResponse(req, { ok: true, deletedCount: 0 }, 200);
+    }
+
+    const { data: targets, error: tgtErr } = await admin
+      .from('image_captures')
+      .select('id, storage_path')
+      .in('id', candidateIds);
+
+    if (tgtErr) {
+      return jsonResponse(req, { ok: false, error: tgtErr.message }, 500);
     }
     if (!targets || targets.length === 0) {
       return jsonResponse(req, { ok: true, deletedCount: 0 }, 200);
@@ -201,9 +218,9 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(req, { ok: false, error: 'captureId is required for download' }, 400);
     }
 
-    const { data: capture, error: capErr } = await userClient
+    const { data: capture, error: capErr } = await admin
       .from('image_captures')
-      .select('id, license_id, storage_path, file_name')
+      .select('id, license_id, storage_path')
       .eq('id', captureId)
       .eq('license_id', licenseId)
       .single();

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, FileImage, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, FileImage, Upload, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { fetchEvidenceForLicense, getEvidenceSignedDownloadUrl, uploadLicenseEvidence } from '../lib/api';
 import type { ImageCapture, LicenseKey } from '../lib/types';
 
@@ -10,6 +11,8 @@ export function EvidenceModal({
   license: LicenseKey;
   onClose: () => void;
 }) {
+  const { profile } = useAuth();
+  const canSeePnr = profile?.role === 'owner' || profile?.role === 'admin';
   const [items, setItems] = useState<ImageCapture[]>([]);
   const [loading, setLoading] = useState(true);
   const [captureType, setCaptureType] = useState<ImageCapture['capture_type']>('verification_screenshot');
@@ -62,7 +65,28 @@ export function EvidenceModal({
     setError(null);
     try {
       const url = await getEvidenceSignedDownloadUrl(license.id, cap.id);
-      setSignedPreview({ name: cap.file_name, url, contentType: cap.content_type });
+      const displayName = canSeePnr ? cap.file_name : 'evidence-capture';
+      setSignedPreview({ name: displayName, url, contentType: cap.content_type });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleDownloadSigned = async (cap: ImageCapture) => {
+    setError(null);
+    try {
+      const url = await getEvidenceSignedDownloadUrl(license.id, cap.id);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Download failed (${res.status})`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = canSeePnr ? cap.file_name : `evidence-${cap.id.slice(0, 6)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -198,9 +222,14 @@ export function EvidenceModal({
                     <td style={{ color: 'var(--text-secondary)' }}>{cap.notes || '—'}</td>
                     <td style={{ fontSize: 12 }}>{new Date(cap.created_at).toLocaleString()}</td>
                     <td>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleViewSigned(cap)}>
-                        View Signed URL
-                      </button>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleViewSigned(cap)}>
+                          View Signed URL
+                        </button>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleDownloadSigned(cap)}>
+                          <Download size={12} /> Download
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

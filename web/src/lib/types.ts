@@ -212,6 +212,15 @@ export interface PortalRulesConfig {
   demoKeysEnabled: boolean;
   demoKeyDurationDays: number;
   allowSellerDeviceReset: boolean;
+  promoOfferEnabled: boolean;
+  promoOfferBuyCount: number;
+  promoOfferFreeCount: number;
+  loginDemoCreateEnabled: boolean;
+}
+
+export interface LoginPublicConfig {
+  login_demo_create_enabled: boolean;
+  demo_key_duration_days: number;
 }
 
 export interface SupportLinks {

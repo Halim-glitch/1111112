@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, IndianRupee, Link2, Megaphone, Send, Sliders } from 'lucide-react';
+import { Bell, Gift, IndianRupee, Link2, Megaphone, Send, Sliders } from 'lucide-react';
 import {
   fetchPortalNotifications,
   fetchRolePaymentRates,
@@ -41,12 +41,17 @@ export function OwnerBroadcastsPanel({
   const [broadcastRateNotice, setBroadcastRateNotice] = useState(true);
   const [savingRates, setSavingRates] = useState(false);
 
-  // Demo keys toggle + duration + Monthly (30d) extension control + support links
+  // Demo keys toggle + duration + Monthly (30d) extension control + Login Demo + Buy-N-Get-M Offer + support links
   const [demoEnabled, setDemoEnabled] = useState(true);
+  const [loginDemoEnabled, setLoginDemoEnabled] = useState(true);
   const [demoDays, setDemoDays] = useState(2);
   const [allowExtendedDuration, setAllowExtendedDuration] = useState(false);
   const [maxDownlineDays, setMaxDownlineDays] = useState(30);
   const [savingRules, setSavingRules] = useState(false);
+  const [offerEnabled, setOfferEnabled] = useState(false);
+  const [offerBuyCount, setOfferBuyCount] = useState(10);
+  const [offerFreeCount, setOfferFreeCount] = useState(2);
+  const [savingOffer, setSavingOffer] = useState(false);
   const [telegramUrl, setTelegramUrl] = useState('');
   const [whatsappUrl, setWhatsappUrl] = useState('');
   const [savingLinks, setSavingLinks] = useState(false);
@@ -84,6 +89,7 @@ export function OwnerBroadcastsPanel({
       const getVal = (k: string) => cfg.find((s) => s.key === k)?.value;
       const extEnabled = Boolean(getVal('allow_extended_duration'));
       setDemoEnabled(Boolean(getVal('demo_keys_enabled')));
+      setLoginDemoEnabled(getVal('login_demo_create_enabled') === undefined ? true : Boolean(getVal('login_demo_create_enabled')));
       setDemoDays(Math.min(30, Math.max(1, Number(getVal('demo_key_duration_days') ?? 2) || 2)));
       setAllowExtendedDuration(extEnabled);
       setMaxDownlineDays(
@@ -91,6 +97,9 @@ export function OwnerBroadcastsPanel({
           ? Math.min(3650, Math.max(1, Number(getVal('max_downline_duration_days') ?? 30) || 30))
           : 30,
       );
+      setOfferEnabled(Boolean(getVal('promo_offer_enabled')));
+      setOfferBuyCount(Math.max(1, Number(getVal('promo_offer_buy_count') ?? 10) || 10));
+      setOfferFreeCount(Math.max(1, Number(getVal('promo_offer_free_count') ?? 2) || 2));
       setTelegramUrl(String(getVal('support_telegram_url') ?? ''));
       setWhatsappUrl(String(getVal('support_whatsapp_url') ?? ''));
     } catch (err) {
@@ -182,6 +191,7 @@ export function OwnerBroadcastsPanel({
       const cappedDemo = Math.min(30, Math.max(1, Number(demoDays) || 2));
       await Promise.all([
         updateSystemSetting('demo_keys_enabled', demoEnabled),
+        updateSystemSetting('login_demo_create_enabled', loginDemoEnabled),
         updateSystemSetting('demo_key_duration_days', cappedDemo),
         updateSystemSetting('allow_extended_duration', allowExtendedDuration),
         updateSystemSetting('max_downline_duration_days', cappedMax),
@@ -189,8 +199,8 @@ export function OwnerBroadcastsPanel({
       setDemoDays(cappedDemo);
       setMaxDownlineDays(cappedMax);
       setStatusMsg(
-        `Demo keys ${demoEnabled ? 'ENABLED' : 'DISABLED'} (${cappedDemo}d batch) • Downline max duration: ${
-          allowExtendedDuration ? `${cappedMax} days (Owner extended)` : '30 days (Monthly default)'
+        `Demo keys ${demoEnabled ? 'ENABLED' : 'DISABLED'} • Login Demo Button ${loginDemoEnabled ? 'ON' : 'OFF'} (${cappedDemo}d) • Downline max: ${
+          allowExtendedDuration ? `${cappedMax} days` : '30 days (Monthly default)'
         }.`,
       );
       await Promise.all([loadPanel(), onChanged()]);
@@ -198,6 +208,34 @@ export function OwnerBroadcastsPanel({
       setErrorMsg((err as Error).message);
     } finally {
       setSavingRules(false);
+    }
+  };
+
+  const handleSaveOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingOffer(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const buy = Math.min(10000, Math.max(1, Number(offerBuyCount) || 10));
+      const free = Math.min(10000, Math.max(1, Number(offerFreeCount) || 1));
+      await Promise.all([
+        updateSystemSetting('promo_offer_enabled', offerEnabled),
+        updateSystemSetting('promo_offer_buy_count', buy),
+        updateSystemSetting('promo_offer_free_count', free),
+      ]);
+      setOfferBuyCount(buy);
+      setOfferFreeCount(free);
+      setStatusMsg(
+        offerEnabled
+          ? `Promotional offer turned ON: Buy ${buy} Keys, Get ${free} Free!`
+          : 'Promotional Buy-N-Get-M offer turned OFF.',
+      );
+      await Promise.all([loadPanel(), onChanged()]);
+    } catch (err) {
+      setErrorMsg((err as Error).message);
+    } finally {
+      setSavingOffer(false);
     }
   };
 
@@ -459,6 +497,10 @@ export function OwnerBroadcastsPanel({
               Enable Demo Keys Generator (10 Serial Batch) across roles
             </label>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+              <input type="checkbox" checked={loginDemoEnabled} onChange={(e) => setLoginDemoEnabled(e.target.checked)} />
+              Enable &quot;Demo Key Create&quot; button on Public Login Page
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
               <input
                 type="checkbox"
                 checked={allowExtendedDuration}
@@ -543,6 +585,71 @@ export function OwnerBroadcastsPanel({
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary" disabled={savingLinks}>
                 {savingLinks ? 'Saving…' : 'Save Channel Links'}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section className="glass-card" style={{ padding: 18, borderColor: offerEnabled ? 'rgba(251, 191, 36, 0.45)' : undefined }}>
+          <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Gift size={17} color="#fbbf24" />
+            Promotional Offer (Buy N Keys, Get M Free)
+          </h2>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            Toggle ON to display a bold promotional bonus offer across Seller and Key Management panels.
+          </p>
+          <form onSubmit={handleSaveOffer} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700 }}>
+              <input type="checkbox" checked={offerEnabled} onChange={(e) => setOfferEnabled(e.target.checked)} />
+              Show Buy N Keys, Get M Free Offer ({offerEnabled ? 'ON' : 'OFF'})
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Buy Keys Count (N)
+                </label>
+                <input
+                  className="input-field"
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={offerBuyCount}
+                  onChange={(e) => setOfferBuyCount(Math.max(1, Number(e.target.value) || 1))}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Free Bonus Keys (M)
+                </label>
+                <input
+                  className="input-field"
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={offerFreeCount}
+                  onChange={(e) => setOfferFreeCount(Math.max(1, Number(e.target.value) || 1))}
+                />
+              </div>
+            </div>
+            {offerEnabled && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  background: 'linear-gradient(125deg, rgba(251, 191, 36, 0.2), rgba(245, 158, 11, 0.14))',
+                  border: '1.5px solid rgba(251, 191, 36, 0.55)',
+                  color: '#fef08a',
+                  fontSize: 15,
+                  fontWeight: 900,
+                  textAlign: 'center',
+                }}
+              >
+                PREVIEW: BUY {offerBuyCount} KEYS, GET {offerFreeCount} FREE!
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn-primary" disabled={savingOffer}>
+                {savingOffer ? 'Saving…' : 'Save Offer Settings'}
               </button>
             </div>
           </form>

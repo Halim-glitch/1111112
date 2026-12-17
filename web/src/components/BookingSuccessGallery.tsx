@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckSquare, Eye, Image as ImageIcon, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { CheckSquare, Download, Eye, Image as ImageIcon, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import {
   cleanupBookingCaptures,
   deleteBookingCaptures,
@@ -72,10 +73,15 @@ export function BookingSuccessGallery({
   licenses: LicenseKey[];
   members: MemberBreakdown[];
 }) {
+  const { profile } = useAuth();
+  const canSeePnr = profile?.role === 'owner' || profile?.role === 'admin';
+
   const [captures, setCaptures] = useState<ImageCapture[]>([]);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [cleaning, setCleaning] = useState(false);
+  const [downloadingBulk, setDownloadingBulk] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -126,11 +132,11 @@ export function BookingSuccessGallery({
       const uploader = cap.uploaded_by ? memberMap.get(cap.uploaded_by) : undefined;
       const chain = resolveHierarchyLabels(cap, sum, lic, memberMap);
       return (
-        (sum.pnr ?? '').toLowerCase().includes(q) ||
-        (sum.ticketName ?? '').toLowerCase().includes(q) ||
-        (sum.trainNo ?? '').toLowerCase().includes(q) ||
-        (sum.from ?? '').toLowerCase().includes(q) ||
-        (sum.to ?? '').toLowerCase().includes(q) ||
+        (canSeePnr && (sum.pnr ?? '').toLowerCase().includes(q)) ||
+        (canSeePnr && (sum.ticketName ?? '').toLowerCase().includes(q)) ||
+        (canSeePnr && (sum.trainNo ?? '').toLowerCase().includes(q)) ||
+        (canSeePnr && (sum.from ?? '').toLowerCase().includes(q)) ||
+        (canSeePnr && (sum.to ?? '').toLowerCase().includes(q)) ||
         (sum.keyName ?? lic?.key_name ?? '').toLowerCase().includes(q) ||
         (sum.keyPrefix ?? lic?.key_prefix ?? '').toLowerCase().includes(q) ||
         chain.sellerLabel.toLowerCase().includes(q) ||
@@ -139,7 +145,99 @@ export function BookingSuccessGallery({
         formatUsername(uploader?.email).toLowerCase().includes(q)
       );
     });
-  }, [captures, search, licenseMap, memberMap]);
+  }, [captures, search, licenseMap, memberMap, canSeePnr]);
+
+  const getDownloadFileName = (cap: ImageCapture, sum: ParsedSummary, idx?: number) => {
+    const ext = cap.content_type === 'image/jpeg' ? 'jpg' : cap.content_type === 'image/webp' ? 'webp' : 'png';
+    if (canSeePnr && sum.pnr) {
+      return `PNR-${sum.pnr}-${cap.id.slice(0, 6)}.${ext}`;
+    }
+    const suffix = idx !== undefined ? `-${idx + 1}` : `-${cap.id.slice(0, 6)}`;
+    return `tatkal-pro-capture${suffix}.${ext}`;
+  };
+
+  const triggerSingleDownload = async (url: string, filename: string) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+  };
+
+  const handleDownloadOne = async (cap: ImageCapture, sum: ParsedSummary) => {
+    setError(null);
+    const url = signedUrls[cap.id];
+    if (!url) {
+      setError('Signed download URL not ready yet. Click Refresh and try again.');
+      return;
+    }
+    try {
+      await triggerSingleDownload(url, getDownloadFileName(cap, sum));
+    } catch (err) {
+      setError((err as Error).message || 'Could not download capture.');
+    }
+  };
+
+  const handleBulkDownload = async () => {
+    const pool = selectedIds.size > 0
+      ? filtered.filter((c) => selectedIds.has(c.id))
+      : filtered;
+    const batch = pool.slice(0, 50);
+    if (batch.length === 0) return;
+
+    setDownloadingBulk(true);
+    setError(null);
+    setNotice(null);
+    let okCount = 0;
+    let failCount = 0;
+
+    try {
+      const missingIds = batch.filter((c) => !signedUrls[c.id]).map((c) => c.id);
+      let urlMap = signedUrls;
+      if (missingIds.length > 0) {
+        const fetched = await getSignedCaptureUrlsBatch(missingIds);
+        urlMap = { ...signedUrls, ...fetched };
+        setSignedUrls(urlMap);
+      }
+
+      for (let i = 0; i < batch.length; i += 3) {
+        const chunk = batch.slice(i, i + 3);
+        setDownloadProgress(`Downloading ${Math.min(i + chunk.length, batch.length)} / ${batch.length}…`);
+        await Promise.all(
+          chunk.map(async (cap, offset) => {
+            const url = urlMap[cap.id];
+            if (!url) {
+              failCount++;
+              return;
+            }
+            try {
+              await triggerSingleDownload(url, getDownloadFileName(cap, parseNotes(cap.notes), i + offset));
+              okCount++;
+            } catch {
+              failCount++;
+            }
+          }),
+        );
+        if (i + 3 < batch.length) {
+          await new Promise((r) => setTimeout(r, 180));
+        }
+      }
+      setNotice(
+        `Bulk download completed: ${okCount} photo(s) downloaded${failCount ? `, ${failCount} failed` : ''}${pool.length > 50 ? ' (capped at 50 per batch)' : ''}.`,
+      );
+    } catch (err) {
+      setError((err as Error).message || 'Bulk download failed.');
+    } finally {
+      setDownloadingBulk(false);
+      setDownloadProgress(null);
+    }
+  };
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -229,7 +327,7 @@ export function BookingSuccessGallery({
             <input
               className="input-field"
               style={{ paddingLeft: 30, minWidth: 220 }}
-              placeholder="Search PNR, key name, seller…"
+              placeholder={canSeePnr ? 'Search PNR, key name, seller…' : 'Search key name, seller…'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -261,19 +359,33 @@ export function BookingSuccessGallery({
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={toggleSelectAllFiltered}
-              disabled={filtered.length === 0 || cleaning}
+              disabled={filtered.length === 0 || cleaning || downloadingBulk}
             >
               <CheckSquare size={13} />{' '}
               {filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id))
                 ? 'Unselect All'
                 : `Select All (${filtered.length})`}
             </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => void handleBulkDownload()}
+              disabled={filtered.length === 0 || downloadingBulk || cleaning}
+              title="Download selected photos (or up to 50 visible photos)"
+            >
+              <Download size={13} />{' '}
+              {downloadingBulk
+                ? downloadProgress || 'Downloading…'
+                : selectedIds.size > 0
+                  ? `Bulk Download (${Math.min(50, selectedIds.size)})`
+                  : `Bulk Download (${Math.min(50, filtered.length)})`}
+            </button>
             {selectedIds.size > 0 && (
               <button
                 type="button"
                 className="btn btn-danger btn-sm"
                 onClick={() => void handleDeleteSelected()}
-                disabled={cleaning}
+                disabled={cleaning || downloadingBulk}
               >
                 <Trash2 size={13} /> Delete Selected ({selectedIds.size})
               </button>
@@ -424,14 +536,16 @@ export function BookingSuccessGallery({
                         border: '1px solid #34d399',
                       }}
                     >
-                      PNR: {sum.pnr || 'BOOKED'}
+                      {canSeePnr ? `PNR: ${sum.pnr || 'BOOKED'}` : 'BOOKING CAPTURE'}
                     </span>
-                    {sum.fare && <span style={{ fontWeight: 800, color: '#0369a1' }}>{sum.fare}</span>}
+                    {canSeePnr && sum.fare && <span style={{ fontWeight: 800, color: '#0369a1' }}>{sum.fare}</span>}
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
-                    {sum.ticketName || sum.trainNo || cap.file_name}
-                  </div>
-                  {(sum.from || sum.to) && (
+                  {canSeePnr && (
+                    <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>
+                      {sum.ticketName || sum.trainNo || cap.file_name}
+                    </div>
+                  )}
+                  {canSeePnr && (sum.from || sum.to) && (
                     <div style={{ color: '#334155', fontWeight: 500 }}>
                       Route: {sum.from || '—'} → {sum.to || '—'} {sum.trainNo ? `(${sum.trainNo})` : ''}
                     </div>
@@ -454,20 +568,35 @@ export function BookingSuccessGallery({
                     <span style={{ color: '#64748b', fontSize: 11 }}>
                       {new Date(cap.created_at).toLocaleString()}
                     </span>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 5 }}>
                       {imgUrl && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{
-                            background: '#e0f2fe',
-                            color: '#0369a1',
-                            border: '1px solid #7dd3fc',
-                          }}
-                          onClick={() => setPreviewItem({ cap, summary: sum, url: imgUrl })}
-                        >
-                          <Eye size={12} /> View
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{
+                              background: '#e0f2fe',
+                              color: '#0369a1',
+                              border: '1px solid #7dd3fc',
+                            }}
+                            onClick={() => setPreviewItem({ cap, summary: sum, url: imgUrl })}
+                          >
+                            <Eye size={12} /> View
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{
+                              background: '#dcfce7',
+                              color: '#166534',
+                              border: '1px solid #86efac',
+                            }}
+                            title="Download photo"
+                            onClick={() => void handleDownloadOne(cap, sum)}
+                          >
+                            <Download size={12} /> Download
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -492,11 +621,20 @@ export function BookingSuccessGallery({
           <div className="glass-card modal-box" style={{ maxWidth: 880 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0 }}>
-                Booking Success — PNR {previewItem.summary.pnr || 'BOOKED'}
+                {canSeePnr ? `Booking Success — PNR ${previewItem.summary.pnr || 'BOOKED'}` : 'Booking Success Capture'}
               </h3>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewItem(null)}>
-                <X size={15} />
-              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleDownloadOne(previewItem.cap, previewItem.summary)}
+                >
+                  <Download size={14} /> Download Photo
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewItem(null)}>
+                  <X size={15} />
+                </button>
+              </div>
             </div>
             <img
               src={previewItem.url}

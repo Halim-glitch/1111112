@@ -1,6 +1,6 @@
 /**
  * OCEAN ticket PDF — STAR-style ERS from bookingResponseDTO / bookingData JSON.
- * Direct API + APP only. Uses Electron printToPDF → Desktop/HUMERA PRO/
+ * Direct API + APP only. Uses Electron printToPDF → Desktop/Tatkal Pro/
  */
 const { BrowserWindow, app } = require('electron');
 const path = require('path');
@@ -122,8 +122,10 @@ function getDesktopPrintFolder() {
   } catch {
     desktop = path.join(process.env.USERPROFILE || process.env.HOME || '.', 'Desktop');
   }
-  const folder = path.join(desktop, 'HUMERA PRO');
-  fs.mkdirSync(folder, { recursive: true });
+  const folder = path.join(desktop, 'Tatkal Pro');
+  if (!fs.existsSync(folder)) {
+    fs.mkdirSync(folder, { recursive: true });
+  }
   return folder;
 }
 

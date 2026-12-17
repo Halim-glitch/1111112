@@ -90,6 +90,10 @@ export function LicenseManagementPanel({
     demoKeysEnabled: false,
     demoKeyDurationDays: 2,
     allowSellerDeviceReset: false,
+    promoOfferEnabled: false,
+    promoOfferBuyCount: 10,
+    promoOfferFreeCount: 2,
+    loginDemoCreateEnabled: false,
   });
 
   const [durationDays, setDurationDays] = useState(30);
@@ -362,6 +366,42 @@ export function LicenseManagementPanel({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {rules.promoOfferEnabled && (
+        <div
+          role="status"
+          style={{
+            padding: '16px 20px',
+            borderRadius: 'var(--radius-lg)',
+            background: 'linear-gradient(125deg, rgba(251, 191, 36, 0.24) 0%, rgba(245, 158, 11, 0.18) 55%, rgba(234, 88, 12, 0.2) 100%)',
+            border: '2px solid rgba(251, 191, 36, 0.72)',
+            boxShadow: '0 8px 28px rgba(245, 158, 11, 0.22)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.02em', color: '#fef08a', lineHeight: 1.25 }}>
+            SPECIAL OFFER: BUY {rules.promoOfferBuyCount} KEYS, GET {rules.promoOfferFreeCount} FREE!
+          </div>
+          <span
+            style={{
+              padding: '6px 12px',
+              borderRadius: 999,
+              background: '#fbbf24',
+              color: '#0f172a',
+              fontSize: 12.5,
+              fontWeight: 900,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+            }}
+          >
+            Limited Bonus Active
+          </span>
+        </div>
+      )}
+
       {/* Key Generation Card */}
       <section className="glass-card" style={{ padding: 18 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
