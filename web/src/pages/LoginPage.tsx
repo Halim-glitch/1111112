@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Eye, EyeOff, Lock, MessageCircle, Send, ShieldCheck, User } from 'lucide-react';
+import { Download, ExternalLink, Eye, EyeOff, Lock, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getRememberPreference, setRememberPreference, supabase } from '../lib/supabase';
-import { fetchPortalSupportLinks } from '../lib/api';
-import { ROLE_ROUTE_MAP, type SupportLinks, usernameToAuthEmail } from '../lib/types';
+import { fetchPortalInstallerLinks } from '../lib/api';
+import { type InstallerLinks, ROLE_ROUTE_MAP, usernameToAuthEmail } from '../lib/types';
 import { BrandLogo } from '../components/BrandLogo';
 import { SoftwareDownloadSection } from '../components/SoftwareDownloadSection';
 
@@ -18,11 +18,14 @@ export function LoginPage() {
   const [rememberSession, setRememberSession] = useState(getRememberPreference);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [supportLinks, setSupportLinks] = useState<SupportLinks>({ telegram: '', whatsapp: '' });
+  const [installerLinks, setInstallerLinks] = useState<InstallerLinks>({
+    download_setup_url: '',
+    update_setup_url: '',
+  });
 
   useEffect(() => {
-    void fetchPortalSupportLinks()
-      .then(setSupportLinks)
+    void fetchPortalInstallerLinks()
+      .then(setInstallerLinks)
       .catch(() => {});
   }, []);
 
@@ -189,46 +192,67 @@ export function LoginPage() {
           </button>
         </form>
 
-        {(supportLinks.telegram || supportLinks.whatsapp) && (
-          <div
-            style={{
-              marginTop: 18,
-              paddingTop: 14,
-              borderTop: '1px solid var(--border-glass)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 8,
-              justifyContent: 'center',
-            }}
-          >
-            {supportLinks.telegram && (
+        <div
+          style={{
+            marginTop: 20,
+            paddingTop: 16,
+            borderTop: '1px solid var(--border-glass)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--cyan)', textAlign: 'center' }}>
+            Desktop Installer &amp; Updates
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {installerLinks.download_setup_url ? (
               <a
-                href={supportLinks.telegram}
+                href={installerLinks.download_setup_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-download-setup"
                 style={{ textDecoration: 'none' }}
               >
-                <Send size={13} />
-                Telegram Channel
+                <Download size={14} />
+                <span>Download Setup</span>
                 <ExternalLink size={11} />
               </a>
+            ) : (
+              <span
+                className="btn btn-secondary btn-sm"
+                style={{ opacity: 0.65, cursor: 'default', justifyContent: 'center' }}
+                title="Owner can set this URL inside Owner Dashboard -> Settings"
+              >
+                <Download size={14} />
+                <span>Download Setup</span>
+              </span>
             )}
-            {supportLinks.whatsapp && (
+
+            {installerLinks.update_setup_url ? (
               <a
-                href={supportLinks.whatsapp}
+                href={installerLinks.update_setup_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-update-setup"
                 style={{ textDecoration: 'none' }}
               >
-                <MessageCircle size={13} />
-                WhatsApp Channel
+                <RefreshCw size={14} />
+                <span>Update Setup</span>
                 <ExternalLink size={11} />
               </a>
+            ) : (
+              <span
+                className="btn btn-secondary btn-sm"
+                style={{ opacity: 0.65, cursor: 'default', justifyContent: 'center' }}
+                title="Owner can set this URL inside Owner Dashboard -> Settings"
+              >
+                <RefreshCw size={14} />
+                <span>Update Setup</span>
+              </span>
             )}
           </div>
-        )}
+        </div>
       </main>
 
       <SoftwareDownloadSection />

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Image as ImageIcon, KeyRound, LayoutDashboard } from 'lucide-react';
+import { Activity, Image as ImageIcon, KeyRound, LayoutDashboard, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatUsername } from '../lib/types';
 import {
   fetchAccessibleLicenses,
   fetchBranchAnalytics,
   fetchKeyLogs,
+  fetchPaymentSettlements,
   fetchSystemSettings,
 } from '../lib/api';
-import type { BranchAnalytics, KeyLog, LicenseKey } from '../lib/types';
+import type { BranchAnalytics, KeyLog, LicenseKey, PaymentSettlement } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
@@ -19,6 +20,7 @@ export function SellerDashboard() {
   const [analytics, setAnalytics] = useState<BranchAnalytics | null>(null);
   const [licenses, setLicenses] = useState<LicenseKey[]>([]);
   const [logs, setLogs] = useState<KeyLog[]>([]);
+  const [settlements, setSettlements] = useState<PaymentSettlement[]>([]);
   const [allowDirectReset, setAllowDirectReset] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,15 +29,17 @@ export function SellerDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [branchData, licList, logList, settings] = await Promise.all([
+      const [branchData, licList, logList, settings, settleList] = await Promise.all([
         fetchBranchAnalytics(),
         fetchAccessibleLicenses(),
         fetchKeyLogs(),
         fetchSystemSettings(),
+        profile?.id ? fetchPaymentSettlements(profile.id) : Promise.resolve([]),
       ]);
       setAnalytics(branchData);
       setLicenses(licList);
       setLogs(logList);
+      setSettlements(settleList);
       const resetSetting = settings.find((s) => s.key === 'allow_seller_device_reset');
       setAllowDirectReset(Boolean(resetSetting?.value));
     } catch (err) {
@@ -50,9 +54,11 @@ export function SellerDashboard() {
   }, [loadData]);
 
   const availableQuota = analytics?.quota?.available ?? 0;
+  const myBilling = analytics?.billing;
 
   const navItems: NavItem[] = [
     { id: 'keys', label: 'Generate & Keys', icon: <KeyRound size={16} /> },
+    { id: 'wallet', label: 'Wallet & Dues', icon: <Wallet size={16} /> },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
     { id: 'overview', label: 'Statistics', icon: <LayoutDashboard size={16} /> },
     { id: 'logs', label: 'Verification Logs', icon: <Activity size={16} /> },
@@ -98,6 +104,30 @@ export function SellerDashboard() {
               <div className="stat-label">Published (Unused)</div>
               <div className="stat-value" style={{ color: 'var(--purple)' }}>{analytics?.licenses.published ?? 0}</div>
             </div>
+            {myBilling && (
+              <>
+                <div className="stat-tile">
+                  <div className="stat-label">Your Key Rate</div>
+                  <div className="stat-value" style={{ color: 'var(--cyan)' }}>
+                    {myBilling.rate_per_key ? `₹${myBilling.rate_per_key}` : 'Unset'}
+                  </div>
+                </div>
+                <div className="stat-tile">
+                  <div className="stat-label">{myBilling.due_amount > 0 ? 'Pending Due (₹)' : 'Wallet Credit (₹)'}</div>
+                  <div
+                    className="stat-value"
+                    style={{ color: myBilling.due_amount > 0 ? '#fca5a5' : '#6ee7b7' }}
+                  >
+                    {myBilling.due_amount > 0
+                      ? `₹${myBilling.due_amount.toLocaleString('en-IN')}`
+                      : `₹${myBilling.wallet_credit_remaining.toLocaleString('en-IN')}`}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                    Paid ₹{(myBilling.initial_balance + myBilling.total_paid).toLocaleString('en-IN')} • {myBilling.billable_keys_used}k billed
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           <LicenseManagementPanel
@@ -108,6 +138,92 @@ export function SellerDashboard() {
             onChanged={loadData}
             allowSellerDirectReset={allowDirectReset}
           />
+        </div>
+      )}
+
+      {activeTab === 'wallet' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="stat-grid">
+            <div className="stat-tile">
+              <div className="stat-label">Available Key Balance</div>
+              <div className="stat-value" style={{ color: 'var(--cyan)' }}>{availableQuota}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Total Allocated: {analytics?.quota?.quota_limit ?? 0} • Consumed: {analytics?.quota?.consumed ?? 0}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">Applicable Key Rate</div>
+              <div className="stat-value" style={{ color: 'var(--cyan)' }}>
+                {myBilling?.rate_per_key ? `₹${myBilling.rate_per_key}/key` : 'Not set'}
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Configured by your upline
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">Wallet Funded (Init + Paid)</div>
+              <div className="stat-value" style={{ color: '#6ee7b7' }}>
+                ₹{((myBilling?.initial_balance ?? 0) + (myBilling?.total_paid ?? 0)).toLocaleString('en-IN')}
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Usage Gross: ₹{(myBilling?.gross_usage_amount ?? 0).toLocaleString('en-IN')} ({myBilling?.billable_keys_used ?? 0}k)
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-label">{(myBilling?.due_amount ?? 0) > 0 ? 'Pending Due Amount' : 'Wallet Credit Remaining'}</div>
+              <div
+                className="stat-value"
+                style={{ color: (myBilling?.due_amount ?? 0) > 0 ? '#fca5a5' : '#6ee7b7' }}
+              >
+                {(myBilling?.due_amount ?? 0) > 0
+                  ? `₹${myBilling!.due_amount.toLocaleString('en-IN')}`
+                  : `₹${(myBilling?.wallet_credit_remaining ?? 0).toLocaleString('en-IN')}`}
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                {(myBilling?.due_amount ?? 0) > 0
+                  ? `${myBilling!.due_keys} billable key(s) due to upline`
+                  : 'All settled'}
+              </div>
+            </div>
+          </div>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>
+              Payment Settlement Receipts ({settlements.length})
+            </h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Amount Paid</th>
+                    <th>Rate Applied</th>
+                    <th>Keys Credited</th>
+                    <th>Notes</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {settlements.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                        No payment settlements recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    settlements.map((s) => (
+                      <tr key={s.id}>
+                        <td style={{ fontWeight: 700, color: '#6ee7b7' }}>₹{Number(s.amount_paid).toLocaleString('en-IN')}</td>
+                        <td>₹{s.rate_applied || 0}</td>
+                        <td>+{s.keys_credited} keys</td>
+                        <td style={{ color: 'var(--text-secondary)' }}>{s.notes || '—'}</td>
+                        <td style={{ fontSize: 12 }}>{new Date(s.created_at).toLocaleString()}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
 

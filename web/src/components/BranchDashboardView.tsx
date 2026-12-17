@@ -168,7 +168,7 @@ export function BranchDashboardView({
             {analytics.billing && (
               <div className="stat-tile">
                 <div className="stat-label">
-                  {analytics.billing.due_amount > 0 ? 'Branch Dues (₹)' : 'Wallet Credit (₹)'}
+                  {analytics.billing.due_amount > 0 ? 'My Pending Due (₹)' : 'My Wallet Credit (₹)'}
                 </div>
                 <div
                   className="stat-value"
@@ -184,6 +184,22 @@ export function BranchDashboardView({
                 </div>
               </div>
             )}
+            <div className="stat-tile">
+              <div className="stat-label">Downline Dues Collectible</div>
+              <div
+                className="stat-value"
+                style={{
+                  color: directChildren.some((c) => (c.billing?.due_amount ?? 0) > 0) ? '#fcd34d' : '#6ee7b7',
+                }}
+              >
+                ₹{directChildren
+                  .reduce((sum, c) => sum + Number(c.billing?.due_amount ?? 0), 0)
+                  .toLocaleString('en-IN')}
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                From {directChildren.filter((c) => (c.billing?.due_amount ?? 0) > 0).length} direct {childPluralLabel.toLowerCase()}
+              </div>
+            </div>
           </div>
 
           <section className="glass-card" style={{ padding: 18 }}>
@@ -211,12 +227,13 @@ export function BranchDashboardView({
                     <th>Keys Generated</th>
                     <th>Active Keys</th>
                     <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {directChildren.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                      <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
                         No {childPluralLabel.toLowerCase()} created yet.
                       </td>
                     </tr>
@@ -257,6 +274,11 @@ export function BranchDashboardView({
                               {m.blocked_reason}
                             </div>
                           )}
+                        </td>
+                        <td>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBillingTarget(m)}>
+                            <Wallet size={12} /> Rate / Mark Paid
+                          </button>
                         </td>
                       </tr>
                     ))

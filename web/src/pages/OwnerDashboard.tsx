@@ -29,6 +29,7 @@ import {
   fetchSystemSettings,
   ownerBulkUpdateUsers,
   publishAppRelease,
+  savePortalInstallerLinks,
   toggleUserActive,
   updateSystemSetting,
 } from '../lib/api';
@@ -96,6 +97,9 @@ export function OwnerDashboard() {
   const [offlineGraceHours, setOfflineGraceHours] = useState(0);
   const [allowSellerReset, setAllowSellerReset] = useState(false);
   const [desktopNewsObj, setDesktopNewsObj] = useState<{ date?: string; items?: unknown[] }>({ date: '', items: [] });
+  const [downloadSetupUrl, setDownloadSetupUrl] = useState('');
+  const [updateSetupUrl, setUpdateSetupUrl] = useState('');
+  const [savingInstallerLinks, setSavingInstallerLinks] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -131,6 +135,10 @@ export function OwnerDashboard() {
       if (news && typeof news === 'object') {
         setDesktopNewsObj(news as { date?: string; items?: unknown[] });
       }
+      const dlSetup = cfg.find((s) => s.key === 'download_setup_url')?.value;
+      setDownloadSetupUrl(typeof dlSetup === 'string' ? dlSetup : '');
+      const upSetup = cfg.find((s) => s.key === 'update_setup_url')?.value;
+      setUpdateSetupUrl(typeof upSetup === 'string' ? upSetup : '');
     } catch (err) {
       setError((err as Error).message || 'Failed to load Owner console.');
     } finally {
@@ -220,6 +228,22 @@ export function OwnerDashboard() {
       await loadData();
     } catch (err) {
       setError((err as Error).message);
+    }
+  };
+
+  const handleSaveInstallerLinks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setSavingInstallerLinks(true);
+    try {
+      await savePortalInstallerLinks(downloadSetupUrl, updateSetupUrl);
+      setNotice('Login page Download Setup & Update Setup URLs saved.');
+      await loadData();
+    } catch (err) {
+      setError((err as Error).message || 'Could not save Download/Update links.');
+    } finally {
+      setSavingInstallerLinks(false);
     }
   };
 
@@ -849,30 +873,72 @@ export function OwnerDashboard() {
       )}
 
       {activeTab === 'settings' && (
-        <section className="glass-card" style={{ padding: 18, maxWidth: 680 }}>
-          <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>System Settings ({settings.length})</h2>
-          <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-                License Key Display Format (min 32 X placeholders for 128-bit entropy)
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 680 }}>
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700 }}>
+              Login Page Download &amp; Update Links
+            </h2>
+            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              Configure the public <strong>Download Setup</strong> and <strong>Update Setup</strong> URLs shown on the Login page.
+            </p>
+            <form onSubmit={handleSaveInstallerLinks} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Download Setup URL (Full Installer .exe)
+                </label>
+                <input
+                  className="input-field"
+                  type="url"
+                  value={downloadSetupUrl}
+                  onChange={(e) => setDownloadSetupUrl(e.target.value)}
+                  placeholder="https://github.com/.../HUMERA-PRO-Setup-1.1.1.exe"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Update Setup URL (Latest Updater Package .exe)
+                </label>
+                <input
+                  className="input-field"
+                  type="url"
+                  value={updateSetupUrl}
+                  onChange={(e) => setUpdateSetupUrl(e.target.value)}
+                  placeholder="https://github.com/.../HUMERA-PRO-Updater-2.2.0.exe"
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" className="btn btn-primary" disabled={savingInstallerLinks}>
+                  {savingInstallerLinks ? 'Saving…' : 'Save Download & Update Links'}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>System Settings ({settings.length})</h2>
+            <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  License Key Display Format (min 32 X placeholders for 128-bit entropy)
+                </label>
+                <input className="input-field mono" required value={licenseFormat} onChange={(e) => setLicenseFormat(e.target.value)} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Desktop Offline Grace Period (hours; 0 = strict online verification)
+                </label>
+                <input className="input-field" type="number" min={0} max={720} value={offlineGraceHours} onChange={(e) => setOfflineGraceHours(Number(e.target.value) || 0)} />
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+                <input type="checkbox" checked={allowSellerReset} onChange={(e) => setAllowSellerReset(e.target.checked)} />
+                Allow Sellers to reset device bindings directly without upline approval
               </label>
-              <input className="input-field mono" required value={licenseFormat} onChange={(e) => setLicenseFormat(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
-                Desktop Offline Grace Period (hours; 0 = strict online verification)
-              </label>
-              <input className="input-field" type="number" min={0} max={720} value={offlineGraceHours} onChange={(e) => setOfflineGraceHours(Number(e.target.value) || 0)} />
-            </div>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
-              <input type="checkbox" checked={allowSellerReset} onChange={(e) => setAllowSellerReset(e.target.checked)} />
-              Allow Sellers to reset device bindings directly without upline approval
-            </label>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn btn-primary">Save Settings</button>
-            </div>
-          </form>
-        </section>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" className="btn btn-primary">Save Settings</button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
 
       {showCreateAdmin && (

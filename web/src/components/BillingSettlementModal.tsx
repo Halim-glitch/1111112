@@ -248,8 +248,28 @@ export const BillingSettlementModal: React.FC<Props> = ({ member, onClose, onSuc
             </form>
 
             <form onSubmit={handleMarkPaid} style={{ ...boxStyle, padding: 14, marginBottom: 12 }}>
-              <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={16} color="#34d399" /> Mark Paid &amp; Credit Key Balance
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <CheckCircle2 size={16} color="#34d399" /> Mark Paid &amp; Credit Key Balance
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setCreditKeysInput('0')}
+                    title="Clear pending due without adding extra keys"
+                  >
+                    Settle Due Only (0 keys)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setCreditKeysInput('')}
+                    title="Auto-credit keys based on payment ÷ rate"
+                  >
+                    Auto Top Up (+{autoKeysPreview})
+                  </button>
+                </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
                 <div>

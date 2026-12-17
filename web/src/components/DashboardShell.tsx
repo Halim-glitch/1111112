@@ -105,10 +105,11 @@ export function DashboardShell({
 
           <div
             style={{
-              padding: 12,
+              padding: 13,
               borderRadius: 'var(--radius-md)',
-              background: 'rgba(15, 23, 42, 0.72)',
-              border: '1px solid var(--border-glass)',
+              background: 'linear-gradient(155deg, rgba(19, 34, 68, 0.86), rgba(9, 15, 34, 0.94))',
+              border: '1px solid rgba(96, 165, 250, 0.26)',
+              boxShadow: 'inset 0 1px 0 rgba(224, 242, 254, 0.14)',
               display: 'flex',
               flexDirection: 'column',
               gap: 8,

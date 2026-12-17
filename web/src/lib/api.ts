@@ -4,6 +4,7 @@ import type {
   BillingSummary,
   BranchAnalytics,
   ImageCapture,
+  InstallerLinks,
   KeyLog,
   LicenseKey,
   OwnerAnalytics,
@@ -825,4 +826,27 @@ export async function cleanupLicenseKeys(
   });
   if (error) throw error;
   return data as { ok: boolean; deleted_count: number; mode: string; older_than_days: number };
+}
+
+export async function fetchPortalInstallerLinks(): Promise<InstallerLinks> {
+  const { data, error } = await supabase.rpc('get_portal_installer_links');
+  if (error) throw error;
+  const obj = (data ?? {}) as Partial<InstallerLinks>;
+  return {
+    download_setup_url: typeof obj.download_setup_url === 'string' ? obj.download_setup_url : '',
+    update_setup_url: typeof obj.update_setup_url === 'string' ? obj.update_setup_url : '',
+    raw_download_setup_url: typeof obj.raw_download_setup_url === 'string' ? obj.raw_download_setup_url : '',
+  };
+}
+
+export async function savePortalInstallerLinks(
+  downloadSetupUrl: string,
+  updateSetupUrl: string,
+): Promise<{ ok: boolean; download_setup_url: string; update_setup_url: string }> {
+  const { data, error } = await supabase.rpc('set_portal_installer_links', {
+    p_download_setup_url: downloadSetupUrl.trim(),
+    p_update_setup_url: updateSetupUrl.trim(),
+  });
+  if (error) throw error;
+  return data as { ok: boolean; download_setup_url: string; update_setup_url: string };
 }

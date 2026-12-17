@@ -218,6 +218,12 @@ export interface SupportLinks {
   whatsapp: string;
 }
 
+export interface InstallerLinks {
+  download_setup_url: string;
+  update_setup_url: string;
+  raw_download_setup_url?: string;
+}
+
 export interface PortalNotification {
   id: string;
   title: string;
