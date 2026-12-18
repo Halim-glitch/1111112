@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CheckSquare,
   Clock,
   Download,
@@ -12,9 +13,11 @@ import {
 import {
   deleteDemoSuccessImages,
   fetchDemoGeneratorConfig,
+  fetchSystemSettings,
   listDemoSuccessImages,
   saveDemoSuccessImage,
   setDemoGeneratorRoles,
+  updateSystemSetting,
 } from '../lib/api';
 import type { AppRole, DemoGeneratorConfig, DemoSuccessImage } from '../lib/types';
 
@@ -28,8 +31,9 @@ const RANDOM_ID_PREFIXES = [
   'SagarJ', 'PrakashR', 'KishoreM', 'VikasY', 'RakeshC', 'NitinP',
 ];
 
-const SOFTWARE_PAYMENT_MODES = ['PHONEPEUPIQR', 'PAYTMUPIQR', 'UPI'] as const;
+const SOFTWARE_PAYMENT_MODES = ['PAYTM UPI QR', 'PHONEPE UPI QR', 'UPI'] as const;
 type SoftwarePaymentMode = (typeof SOFTWARE_PAYMENT_MODES)[number];
+type DemoEngineMode = 'WEB' | 'WEB 2' | 'WEB 3' | 'APP';
 
 function generateRandomUserId(): string {
   const prefix = RANDOM_ID_PREFIXES[Math.floor(Math.random() * RANDOM_ID_PREFIXES.length)];
@@ -37,10 +41,13 @@ function generateRandomUserId(): string {
   return `${prefix}${num}`;
 }
 
-function generateMaskedPnr(): string {
-  const d1 = Math.floor(1 + Math.random() * 8);
-  const d234 = Math.floor(100 + Math.random() * 900);
-  return `${d1}${d234}XXXXXX`;
+/** Fresh unique 10-digit PNR on every generation, masked in 2+XXXX+4 format (e.g. 48XXXX3640). */
+function generateUniqueMaskedPnr(): string {
+  const leadChoices = ['2', '4', '6', '8'];
+  const lead = leadChoices[Math.floor(Math.random() * leadChoices.length)];
+  const d2 = Math.floor(Math.random() * 10);
+  const tail = String(Math.floor(1000 + Math.random() * 9000));
+  return `${lead}${d2}XXXX${tail}`;
 }
 
 function normalizeStationCode(raw: string): string {
@@ -57,6 +64,12 @@ function defaultJourneyDateStr(): string {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}-${mm}`;
+}
+
+function formatInrAmount(raw: string): string {
+  const num = parseInt(String(raw || '').replace(/[^\d]/g, ''), 10);
+  if (!Number.isFinite(num) || num <= 0) return '₹1,420';
+  return `₹${num.toLocaleString('en-IN')}`;
 }
 
 function parseHmsToSeconds(hms: string, fallbackSec: number): number {
@@ -120,16 +133,41 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function drawSvgPath(
+  ctx: CanvasRenderingContext2D,
+  pathData: string,
+  x: number,
+  y: number,
+  scale: number,
+  fillStyle: string,
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = fillStyle;
+  ctx.fill(new Path2D(pathData));
+  ctx.restore();
+}
+
 /**
- * Renders the 100% exact TATKAL PRO Light-Theme Booking Success Card (matching ui_booking_success_light.png):
- * - 640x390 (2x retina crisp) matching the 320x195 compact panel proportions
- * - Top header: mint-white gradient, cyan monitor orb + FROM_TO, gold crown + TATKAL PRO + blue wave, PAIR 1 pill, red power
- * - Status bar: soft mint pill, gold trophy, "Success By TATKAL PRO APP - ", outlined "PNR XXXXXXXXXX" pill
- * - Summary bar: sky-blue pill, train icon, FROM_TO TRAIN CLASS:QUOTA DATE, subtle diagonal stripes on right
- * - Row 2: white glossy pills with icons + chevrons ([User ID] [Payment Mode: PHONEPEUPIQR/PAYTMUPIQR/UPI])
- * - Row 3: white glossy pills ([Home IP] [Quota] [API])
- * - Bottom run-slot: [Blue-bordered Clock + BOOKED TIME]  [Green-bordered Signal Bars + BOOKED / AVL]
- * IMPORTANT: Zero "DEMO" watermark, badge, or label anywhere inside the image.
+ * Exact Path2D SVGs copied directly from ticket-panel.html & ticket-panel.js
+ */
+const SVG_TROPHY =
+  'M12 2.2c-1.6 0-3 .9-3.7 2.2H6.2c-.7 0-1.2.6-1.1 1.3l.5 3.2c.3 1.7 1.5 3.1 3.1 3.7.4 1.1 1.2 2 2.3 2.4v2.2H8.5c-.4 0-.7.3-.7.7v1.1c0 .4.3.7.7.7h7c.4 0 .7-.3.7-.7v-1.1c0-.4-.3-.7-.7-.7H13v-2.2c1.1-.4 1.9-1.3 2.3-2.4 1.6-.6 2.8-2 3.1-3.7l.5-3.2c.1-.7-.4-1.3-1.1-1.3h-2.1C15 3.1 13.6 2.2 12 2.2zm-4.6 3.5h1.1c0 .5.1 1 .2 1.4H7.8l-.4-1.4zm9.2 0l-.4 1.4h-1.1c.1-.4.2-.9.2-1.4h1.3zM12 4c.9 0 1.7.5 2.1 1.3H9.9C10.3 4.5 11.1 4 12 4zm0 8.2c-1.3 0-2.4-.8-2.8-1.9h5.6c-.4 1.1-1.5 1.9-2.8 1.9z';
+const SVG_TRAIN =
+  'M12 2C8.13 2 5 3.79 5 7v9c0 1.66 1.34 3 3 3l-1 1.5V22h2.5l1.5-2h2l1.5 2H18v-1.5L17 19c1.66 0 3-1.34 3-3V7c0-3.21-3.13-5-8-5zM7.5 17c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM17 12H7V7h10v5z';
+const SVG_USER =
+  'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5z';
+const SVG_PAY_DOC =
+  'M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6H6Zm7 1.5L18.5 9H13V3.5ZM8 12h8v1.8H8V12Zm0 4h6v1.8H8V16Z';
+const SVG_HOME = 'M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3l9-8z';
+const SVG_CLOUD =
+  'M6.5 14A4.5 4.5 0 0 1 6.2 5.1 5.5 5.5 0 0 1 16.8 4.2 4 4 0 0 1 18.5 14H6.5z';
+
+/**
+ * Renders the exact TATKAL PRO Light-Theme Booking Success Card (matching ui_booking_success_light.png + ticket-panel.html icons):
+ * - Zero "DEMO" watermark, badge, or label anywhere inside the image.
+ * - Uses exact Amount (₹...) and Available Seats (AVL-XX) without any "BOOK" / "51 BOOK" suffix.
  */
 function renderSuccessCardDataUrl(params: {
   fromCode: string;
@@ -140,6 +178,9 @@ function renderSuccessCardDataUrl(params: {
   journeyDate: string;
   userId: string;
   paymentMode: string;
+  engineMode: Exclude<DemoEngineMode, 'APP'>;
+  amountText: string;
+  avlSeats: number;
   bookedTime: string;
   pnrMasked: string;
 }): string {
@@ -151,7 +192,6 @@ function renderSuccessCardDataUrl(params: {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // Transparent/clean light card outer background
   ctx.clearRect(0, 0, W, H);
   drawRoundedRect(ctx, 4, 4, W - 8, H - 8, 22);
   ctx.fillStyle = '#f8fafc';
@@ -160,12 +200,11 @@ function renderSuccessCardDataUrl(params: {
   ctx.strokeStyle = '#10b981';
   ctx.stroke();
 
-  // Clip inside card
   ctx.save();
   drawRoundedRect(ctx, 6, 6, W - 12, H - 12, 20);
   ctx.clip();
 
-  // 1. Header Bar (mint-white gradient)
+  // 1. Header Bar
   const headH = 62;
   const headGrad = ctx.createLinearGradient(0, 6, W, 6);
   headGrad.addColorStop(0, '#d1fae5');
@@ -236,14 +275,7 @@ function renderSuccessCardDataUrl(params: {
   ctx.strokeStyle = '#16a34a';
   ctx.lineWidth = 2;
   ctx.stroke();
-  // Green person dot
-  ctx.beginPath();
-  ctx.arc(474, 34, 5, 0, Math.PI * 2);
-  ctx.fillStyle = '#22c55e';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(474, 44, 7, Math.PI, 0);
-  ctx.fill();
+  drawSvgPath(ctx, SVG_USER, 464, 27, 0.85, '#22c55e');
   ctx.fillStyle = '#14532d';
   ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
@@ -280,24 +312,14 @@ function renderSuccessCardDataUrl(params: {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Gold trophy
-  ctx.fillStyle = '#eab308';
-  ctx.beginPath();
-  ctx.arc(64, sy + 20, 8, 0, Math.PI);
-  ctx.lineTo(56, sy + 14);
-  ctx.lineTo(72, sy + 14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillRect(62, sy + 26, 4, 6);
-  ctx.fillRect(58, sy + 32, 12, 3);
-
+  drawSvgPath(ctx, SVG_TROPHY, 50, sy + 11, 1.0, '#eab308');
   ctx.textAlign = 'left';
   ctx.fillStyle = '#064e3b';
   ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('Success By TATKAL PRO APP -', 90, sy + 29);
+  ctx.fillText(`Success By TATKAL PRO ${params.engineMode} -`, 82, sy + 29);
 
   // Outlined PNR pill
-  drawRoundedRect(ctx, 386, sy + 7, 202, 32, 16);
+  drawRoundedRect(ctx, 392, sy + 7, 198, 32, 16);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.strokeStyle = '#10b981';
@@ -306,9 +328,9 @@ function renderSuccessCardDataUrl(params: {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#047857';
   ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`PNR ${params.pnrMasked}`, 487, sy + 29);
+  ctx.fillText(`PNR ${params.pnrMasked}`, 491, sy + 29);
 
-  // 3. Summary Bar (sky-blue pill + diagonal right stripes)
+  // 3. Summary Bar (sky-blue pill + exact Material Train SVG)
   const jy = 138;
   drawRoundedRect(ctx, 14, jy, W - 28, 44, 22);
   const jGrad = ctx.createLinearGradient(14, jy, W - 14, jy);
@@ -321,13 +343,7 @@ function renderSuccessCardDataUrl(params: {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Blue train icon
-  ctx.fillStyle = '#0284c7';
-  drawRoundedRect(ctx, 34, jy + 11, 16, 20, 4);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(37, jy + 14, 10, 6);
-
+  drawSvgPath(ctx, SVG_TRAIN, 30, jy + 10, 1.0, '#1d4ed8');
   const quotaDisplay = params.quota === 'GENERAL' ? 'GN' : params.quota;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0f172a';
@@ -338,24 +354,17 @@ function renderSuccessCardDataUrl(params: {
   ctx.fillStyle = '#0284c7';
   ctx.fillText(` ${params.journeyDate}`, 64 + tw, jy + 29);
 
-  // 4. Row Two: White pills with colored borders & icons + chevrons
+  // 4. Row Two: User ID & Payment Mode pills
   const py = 194;
   const halfW = (W - 38) / 2;
 
-  // Left: IRCTC ID pill
   drawRoundedRect(ctx, 14, py, halfW, 44, 22);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.strokeStyle = '#bfdbfe';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(38, py + 17, 5, 0, Math.PI * 2);
-  ctx.fillStyle = '#0284c7';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(38, py + 29, 8, Math.PI, 0);
-  ctx.fill();
+  drawSvgPath(ctx, SVG_USER, 30, py + 11, 0.92, '#1d4ed8');
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0f172a';
   ctx.font = '700 17px "Segoe UI", system-ui, sans-serif';
@@ -364,7 +373,6 @@ function renderSuccessCardDataUrl(params: {
   ctx.fillStyle = '#475569';
   ctx.fillText('⌄', 14 + halfW - 18, py + 25);
 
-  // Right: Payment Mode pill
   const px2 = 24 + halfW;
   drawRoundedRect(ctx, px2, py, halfW, 44, 22);
   ctx.fillStyle = '#ffffff';
@@ -372,51 +380,77 @@ function renderSuccessCardDataUrl(params: {
   ctx.strokeStyle = '#d8b4fe';
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = '#7e22ce';
-  drawRoundedRect(ctx, px2 + 16, py + 12, 16, 20, 3);
-  ctx.fill();
+  drawSvgPath(ctx, SVG_PAY_DOC, px2 + 16, py + 11, 0.92, '#7e22ce');
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0f172a';
-  ctx.font = '700 17px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '800 16.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(params.paymentMode, px2 + 44, py + 28);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#475569';
   ctx.fillText('⌄', px2 + halfW - 18, py + 25);
 
-  // 5. Row Three: Home IP | Quota | API
+  // 5. Row Three: Home IP | Quota | API (exact ticket-panel.html icons)
   const qy = 250;
   const thirdW = (W - 48) / 3;
-  const rowThree = [
-    { label: 'Home IP', border: '#7dd3fc', iconBg: '#0284c7' },
-    { label: quotaDisplay, border: '#c4b5fd', iconBg: '#4f46e5' },
-    { label: 'API', border: '#4ade80', iconBg: '#16a34a' },
-  ];
-  rowThree.forEach((p, idx) => {
-    const px = 14 + idx * (thirdW + 10);
-    drawRoundedRect(ctx, px, qy, thirdW, 42, 21);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.strokeStyle = p.border;
-    ctx.lineWidth = 2;
-    ctx.stroke();
 
-    ctx.fillStyle = p.iconBg;
-    ctx.beginPath();
-    ctx.arc(px + 26, qy + 21, 9, 0, Math.PI * 2);
-    ctx.fill();
+  // Pill 1: Home IP
+  const ipX = 14;
+  drawRoundedRect(ctx, ipX, qy, thirdW, 42, 21);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawSvgPath(ctx, SVG_HOME, ipX + 16, qy + 10, 0.92, '#0284c7');
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('Home IP', ipX + 44, qy + 27);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#475569';
+  ctx.fillText('⌄', ipX + thirdW - 16, qy + 24);
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(p.label, px + 44, qy + 27);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#475569';
-    ctx.fillText('⌄', px + thirdW - 16, qy + 24);
-  });
+  // Pill 2: Quota
+  const qtX = 14 + thirdW + 10;
+  drawRoundedRect(ctx, qtX, qy, thirdW, 42, 21);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#c4b5fd';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawSvgPath(ctx, SVG_TRAIN, qtX + 16, qy + 10, 0.92, '#312e81');
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(quotaDisplay, qtX + 44, qy + 27);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#475569';
+  ctx.fillText('⌄', qtX + thirdW - 16, qy + 24);
 
-  // 6. Bottom Run-Slot Bar (Blue-bordered BOOKED TIME | Green-bordered Fare/Booked)
+  // Pill 3: API (exact green cloud + white API text inside cloud)
+  const apiX = 14 + 2 * (thirdW + 10);
+  drawRoundedRect(ctx, apiX, qy, thirdW, 42, 21);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#4ade80';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawSvgPath(ctx, SVG_CLOUD, apiX + 14, qy + 8, 1.45, '#16a34a');
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 8px "Segoe UI", sans-serif';
+  ctx.fillText('API', apiX + 31, qy + 25);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('API', apiX + 52, qy + 27);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#475569';
+  ctx.fillText('⌄', apiX + thirdW - 16, qy + 24);
+
+  // 6. Bottom Run-Slot Bar (Blue-bordered BOOKED TIME | Green-bordered Amount & AVL — NO "BOOK")
   const by = 306;
-  const leftW = 310;
+  const leftW = 304;
   const rightW = W - 38 - leftW;
 
   drawRoundedRect(ctx, 14, by, leftW, 66, 18);
@@ -439,7 +473,7 @@ function renderSuccessCardDataUrl(params: {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0369a1';
-  ctx.font = '900 26px "Segoe UI", monospace';
+  ctx.font = '900 25px "Segoe UI", monospace';
   ctx.fillText(params.bookedTime, 74, by + 35);
   ctx.fillStyle = '#0f172a';
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
@@ -458,11 +492,10 @@ function renderSuccessCardDataUrl(params: {
     ctx.fillRect(rx + 20 + i * 7, by + 46 - bh, 4, bh);
   });
 
-  const avlNum = 12 + (parseInt(params.trainNo.slice(-2) || '15', 10) % 45);
-  const secNum = 24 + (parseInt(params.bookedTime.slice(-2) || '10', 10) % 30);
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#064e3b';
-  ctx.font = '800 21px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`AVL-${avlNum}|${secNum} · BOOKED`, rx + 58, by + 40);
+  ctx.font = '900 21px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`${params.amountText}  ·  AVL ${params.avlSeats}`, rx + 58, by + 40);
 
   ctx.restore();
   return canvas.toDataURL('image/png');
@@ -473,6 +506,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
     enabled: role === 'owner',
     roles: { admin: false, super_seller: false, seller: false },
   });
+  const [web3Enabled, setWeb3Enabled] = useState(false);
   const [savingRoles, setSavingRoles] = useState(false);
 
   const [fromStation, setFromStation] = useState('HWH');
@@ -484,6 +518,9 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
   const [journeyDate, setJourneyDate] = useState(defaultJourneyDateStr);
   const [userId, setUserId] = useState(generateRandomUserId);
   const [paymentMode, setPaymentMode] = useState<'AUTO' | SoftwarePaymentMode>('AUTO');
+  const [engineMode, setEngineMode] = useState<DemoEngineMode>('WEB 2');
+  const [amountInput, setAmountInput] = useState('1420');
+  const [avlInput, setAvlInput] = useState('72');
 
   const ruleWindow = useMemo(
     () => getDefaultWindowForRule(travelClass, quota, acTatkalWindow),
@@ -513,8 +550,13 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
     setLoadingList(true);
     setError(null);
     try {
-      const cfg = await fetchDemoGeneratorConfig();
+      const [cfg, settings] = await Promise.all([
+        fetchDemoGeneratorConfig(),
+        fetchSystemSettings().catch(() => []),
+      ]);
       setConfig(cfg);
+      const w3 = settings.find((s) => s.key === 'demo_generator_web3');
+      setWeb3Enabled(Boolean(w3?.value));
       if (cfg.enabled) {
         const list = await listDemoSuccessImages();
         setImages(list);
@@ -554,7 +596,35 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
     }
   };
 
+  const handleToggleWeb3 = async (enabled: boolean) => {
+    setSavingRoles(true);
+    setError(null);
+    try {
+      await updateSystemSetting('demo_generator_web3', enabled);
+      setWeb3Enabled(enabled);
+      setNotice(`WEB 3 demo generation ${enabled ? 'enabled' : 'disabled'}.`);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to update WEB 3 setting.');
+    } finally {
+      setSavingRoles(false);
+    }
+  };
+
+  const engineBlockedReason = useMemo(() => {
+    if (engineMode === 'APP') {
+      return 'APP mode does not generate demo/success cards. Select WEB or WEB 2.';
+    }
+    if (engineMode === 'WEB 3' && !web3Enabled) {
+      return 'WEB 3 demo generation is disabled by Owner. Select WEB or WEB 2.';
+    }
+    return null;
+  }, [engineMode, web3Enabled]);
+
   const executeRenderAndSave = async (bookedTime: string) => {
+    if (engineBlockedReason || engineMode === 'APP') {
+      setError(engineBlockedReason || 'APP mode is blocked.');
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -563,11 +633,14 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
       const toCode = normalizeStationCode(toStation);
       const cleanTrain = trainNo.trim() || '05077';
       const cleanUid = userId.trim() || generateRandomUserId();
-      const pnrMasked = generateMaskedPnr();
+      const pnrMasked = generateUniqueMaskedPnr();
       const resolvedPayMode =
         paymentMode === 'AUTO'
           ? SOFTWARE_PAYMENT_MODES[Math.floor(Math.random() * SOFTWARE_PAYMENT_MODES.length)]
           : paymentMode;
+      const avlSeats = Math.max(1, Math.min(999, parseInt(avlInput, 10) || 72));
+      const amountText = formatInrAmount(amountInput);
+
       const dataUrl = renderSuccessCardDataUrl({
         fromCode,
         toCode,
@@ -577,6 +650,9 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
         journeyDate: journeyDate.trim() || defaultJourneyDateStr(),
         userId: cleanUid,
         paymentMode: resolvedPayMode,
+        engineMode,
+        amountText,
+        avlSeats,
         bookedTime,
         pnrMasked,
       });
@@ -594,7 +670,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
       });
       setImages((prev) => [saved, ...prev]);
       setUserId(generateRandomUserId());
-      setNotice(`Generated ${fromCode}_${toCode} (${cleanTrain}) at ${bookedTime}.`);
+      setNotice(`Generated ${fromCode}_${toCode} (${cleanTrain}) · PNR ${pnrMasked} at ${bookedTime}.`);
     } catch (err) {
       setError((err as Error).message || 'Failed to generate image.');
     } finally {
@@ -606,6 +682,10 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
 
   const handleGenerate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (engineBlockedReason) {
+      setError(engineBlockedReason);
+      return;
+    }
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -695,12 +775,12 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
         <section className="glass-card" style={{ padding: 18 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <Shield size={16} color="var(--cyan)" />
-            <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>Demo Images — Role Access Control (Owner Only)</h2>
+            <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>Demo Images — Role &amp; Engine Access (Owner Only)</h2>
           </div>
           <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            Control which roles can see and use the standalone Demo Images tab. When disabled, the tab and backend RPCs are hidden/blocked for that role.
+            Deny-by-default: unchecked roles have the tab hidden and backend RPCs blocked. APP mode is always disabled for demo generation.
           </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
             {([
               { key: 'admin', label: 'Admin' },
               { key: 'super_seller', label: 'Super Seller' },
@@ -736,6 +816,28 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                 </label>
               );
             })}
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 14px',
+                borderRadius: 10,
+                border: `1px solid ${web3Enabled ? 'rgba(168, 85, 247, 0.5)' : 'rgba(148, 163, 184, 0.25)'}`,
+                background: web3Enabled ? 'rgba(168, 85, 247, 0.14)' : 'rgba(15, 23, 42, 0.45)',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={web3Enabled}
+                disabled={savingRoles}
+                onChange={(e) => void handleToggleWeb3(e.target.checked)}
+              />
+              Allow WEB 3: {web3Enabled ? 'Enabled' : 'Disabled'}
+            </label>
           </div>
         </section>
       )}
@@ -795,6 +897,31 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                 <input className="input-field mono" value={journeyDate} onChange={(e) => setJourneyDate(e.target.value)} placeholder="18-12" />
               </div>
               <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Amount (₹ Total Fare)</label>
+                <input
+                  className="input-field mono"
+                  type="number"
+                  min={1}
+                  required
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  placeholder="1420"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Available Seats (AVL)</label>
+                <input
+                  className="input-field mono"
+                  type="number"
+                  min={1}
+                  max={999}
+                  required
+                  value={avlInput}
+                  onChange={(e) => setAvlInput(e.target.value)}
+                  placeholder="72"
+                />
+              </div>
+              <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Auto User ID</label>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <input className="input-field mono" value={userId} onChange={(e) => setUserId(e.target.value)} />
@@ -811,10 +938,19 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
                 <select className="input-field" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as 'AUTO' | SoftwarePaymentMode)}>
-                  <option value="AUTO">Auto (PhonePe / Paytm / UPI)</option>
-                  <option value="PHONEPEUPIQR">PHONEPEUPIQR (PhonePe)</option>
-                  <option value="PAYTMUPIQR">PAYTMUPIQR (Paytm)</option>
+                  <option value="AUTO">Auto (Paytm / PhonePe / UPI)</option>
+                  <option value="PAYTM UPI QR">PAYTM UPI QR</option>
+                  <option value="PHONEPE UPI QR">PHONEPE UPI QR</option>
                   <option value="UPI">UPI</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Engine Mode</label>
+                <select className="input-field" value={engineMode} onChange={(e) => setEngineMode(e.target.value as DemoEngineMode)}>
+                  <option value="WEB">WEB</option>
+                  <option value="WEB 2">WEB 2</option>
+                  {web3Enabled && <option value="WEB 3">WEB 3</option>}
+                  <option value="APP">APP (Blocked)</option>
                 </select>
               </div>
               {(travelClass === '3A' || travelClass === '2A' || travelClass === '1A') && quota !== 'GENERAL' && (
@@ -846,8 +982,18 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                 />
               </div>
 
+              {engineBlockedReason && (
+                <div
+                  className="pill pill-danger"
+                  style={{ gridColumn: '1 / -1', padding: '10px 14px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 8 }}
+                >
+                  <AlertTriangle size={15} />
+                  {engineBlockedReason}
+                </div>
+              )}
+
               <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 4 }}>
-                <button type="submit" className="btn btn-primary" disabled={busy || timerLeft !== null}>
+                <button type="submit" className="btn btn-primary" disabled={busy || timerLeft !== null || Boolean(engineBlockedReason)}>
                   <Clock size={15} />
                   {timerLeft !== null
                     ? `Generating in ${timerLeft}s…`
@@ -936,7 +1082,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                       />
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                          ID: <strong style={{ color: '#e2e8f0' }}>{item.irctc_user_id}</strong>
+                          ID: <strong style={{ color: '#e2e8f0' }}>{item.irctc_user_id}</strong> • {item.pnr_masked}
                         </span>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => triggerDownload(item)}>
