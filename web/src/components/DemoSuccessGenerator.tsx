@@ -28,7 +28,8 @@ const RANDOM_ID_PREFIXES = [
   'SagarJ', 'PrakashR', 'KishoreM', 'VikasY', 'RakeshC', 'NitinP',
 ];
 
-const PAYMENT_LABELS = ['PHONEPEUPIQR', 'PAYTMUPIQR', 'IRCTC EWALLET', 'HDFC UPI'];
+const SOFTWARE_PAYMENT_MODES = ['PHONEPEUPIQR', 'PAYTMUPIQR', 'IRCUPIID', 'RAZORPAYUPI'] as const;
+type SoftwarePaymentMode = (typeof SOFTWARE_PAYMENT_MODES)[number];
 
 function generateRandomUserId(): string {
   const prefix = RANDOM_ID_PREFIXES[Math.floor(Math.random() * RANDOM_ID_PREFIXES.length)];
@@ -120,7 +121,13 @@ function drawRoundedRect(
 }
 
 /**
- * Renders the standard TATKAL PRO Booking Success card onto a Canvas.
+ * Renders the exact TATKAL PRO Ticket Panel Success Card (`ticket-panel.html` body.is-success):
+ * - Header: monitor orb + FROM_TO | PAIR 1 | power
+ * - Status: Trophy + Success By TATKAL PRO APP · PNR <masked>
+ * - Summary: Train icon + FROM_TO TRAIN CLASS:QUOTA DATE
+ * - Row 2: [User ID pill] [Payment Mode pill (PHONEPEUPIQR / PAYTMUPIQR / IRCUPIID / RAZORPAYUPI)]
+ * - Row 3: [Home IP] [Quota] [API]
+ * - Bottom run-slot: [Clock + HH:MM:SS + BOOKED TIME]  [Signal Bars + AVL-XX|XX]
  * IMPORTANT: Zero "DEMO" watermark, badge, or label anywhere inside the image.
  */
 function renderSuccessCardDataUrl(params: {
@@ -131,11 +138,12 @@ function renderSuccessCardDataUrl(params: {
   quota: string;
   journeyDate: string;
   userId: string;
+  paymentMode: string;
   bookedTime: string;
   pnrMasked: string;
 }): string {
-  const W = 920;
-  const H = 520;
+  const W = 820;
+  const H = 480;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -143,93 +151,89 @@ function renderSuccessCardDataUrl(params: {
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
   // Outer backdrop
-  ctx.fillStyle = '#040a14';
+  ctx.fillStyle = '#030b14';
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle emerald/cyan ambient glow
-  const glow = ctx.createRadialGradient(W * 0.5, 60, 20, W * 0.5, H * 0.5, W * 0.65);
-  glow.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
-  glow.addColorStop(0.55, 'rgba(14, 116, 144, 0.14)');
-  glow.addColorStop(1, 'rgba(4, 10, 20, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-
-  // Main Card Container
-  const cx = 24;
-  const cy = 22;
-  const cw = W - 48;
-  const ch = H - 44;
+  // Main Panel Frame (matches body.is-success .panel)
+  const cx = 18;
+  const cy = 16;
+  const cw = W - 36;
+  const ch = H - 32;
 
   const cardGrad = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
-  cardGrad.addColorStop(0, '#061a29');
-  cardGrad.addColorStop(0.55, '#082738');
-  cardGrad.addColorStop(1, '#04121d');
+  cardGrad.addColorStop(0, '#051624');
+  cardGrad.addColorStop(0.52, '#082334');
+  cardGrad.addColorStop(1, '#030e18');
 
-  drawRoundedRect(ctx, cx, cy, cw, ch, 22);
+  drawRoundedRect(ctx, cx, cy, cw, ch, 18);
   ctx.fillStyle = cardGrad;
   ctx.fill();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.5;
   ctx.strokeStyle = '#34d399';
   ctx.stroke();
 
-  // Inner gold highlight border
-  drawRoundedRect(ctx, cx + 4, cy + 4, cw - 8, ch - 8, 19);
+  drawRoundedRect(ctx, cx + 3, cy + 3, cw - 6, ch - 6, 16);
   ctx.lineWidth = 1;
   ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
   ctx.stroke();
 
-  // Header bar
-  drawRoundedRect(ctx, cx + 10, cy + 10, cw - 20, 56, 14);
-  const headGrad = ctx.createLinearGradient(cx + 10, cy + 10, cx + cw - 10, cy + 10);
-  headGrad.addColorStop(0, 'rgba(6, 78, 59, 0.85)');
-  headGrad.addColorStop(1, 'rgba(14, 116, 144, 0.65)');
+  // 1. Header Row
+  drawRoundedRect(ctx, cx + 8, cy + 8, cw - 16, 48, 12);
+  const headGrad = ctx.createLinearGradient(cx + 8, cy + 8, cx + cw - 8, cy + 8);
+  headGrad.addColorStop(0, 'rgba(6, 78, 59, 0.78)');
+  headGrad.addColorStop(1, 'rgba(14, 116, 144, 0.62)');
   ctx.fillStyle = headGrad;
   ctx.fill();
 
-  // Monitor orb
+  // Cyan monitor orb
   ctx.beginPath();
-  ctx.arc(cx + 42, cy + 38, 15, 0, Math.PI * 2);
-  ctx.fillStyle = '#0ea5e9';
+  ctx.arc(cx + 34, cy + 32, 13, 0, Math.PI * 2);
+  ctx.fillStyle = '#0284c7';
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#7dd3fc';
+  ctx.strokeStyle = '#38bdf8';
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 14px system-ui, Segoe UI, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('PC', cx + 42, cy + 43);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(cx + 27, cy + 27, 14, 9);
 
-  // Title FROM_TO
+  // FROM_TO title
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 22px system-ui, Segoe UI, sans-serif';
-  ctx.fillText(`${params.fromCode}_${params.toCode}`, cx + 70, cy + 46);
+  ctx.font = '800 20px system-ui, Segoe UI, sans-serif';
+  ctx.fillText(`${params.fromCode}_${params.toCode}`, cx + 56, cy + 39);
 
-  // PAIR 1 green pill
-  drawRoundedRect(ctx, cx + cw - 196, cy + 21, 122, 34, 17);
+  // Vertical separator + PAIR 1 badge + red power button
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx + cw - 182, cy + 16);
+  ctx.lineTo(cx + cw - 182, cy + 48);
+  ctx.stroke();
+
+  drawRoundedRect(ctx, cx + cw - 168, cy + 18, 110, 28, 14);
   ctx.fillStyle = '#16a34a';
   ctx.fill();
   ctx.strokeStyle = '#4ade80';
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 14px system-ui, Segoe UI, sans-serif';
+  ctx.font = '800 13px system-ui, Segoe UI, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PAIR 1', cx + cw - 135, cy + 43);
+  ctx.fillText('PAIR 1', cx + cw - 113, cy + 37);
 
-  // Power button circle
   ctx.beginPath();
-  ctx.arc(cx + cw - 40, cy + 38, 15, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+  ctx.arc(cx + cw - 34, cy + 32, 13, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
   ctx.fill();
   ctx.strokeStyle = '#f87171';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Status Success Banner
-  const sy = cy + 82;
-  drawRoundedRect(ctx, cx + 18, sy, cw - 36, 56, 12);
-  const sucGrad = ctx.createLinearGradient(cx + 18, sy, cx + cw - 18, sy);
+  // 2. Success Status Bar
+  const sy = cy + 68;
+  drawRoundedRect(ctx, cx + 14, sy, cw - 28, 48, 10);
+  const sucGrad = ctx.createLinearGradient(cx + 14, sy, cx + cw - 14, sy);
   sucGrad.addColorStop(0, '#065f46');
   sucGrad.addColorStop(0.55, '#059669');
   sucGrad.addColorStop(1, '#0d9488');
@@ -241,76 +245,78 @@ function renderSuccessCardDataUrl(params: {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#fef08a';
-  ctx.font = '800 20px system-ui, Segoe UI, sans-serif';
-  ctx.fillText(`★  Success By TATKAL PRO APP  ·  PNR ${params.pnrMasked}`, cx + 38, sy + 35);
+  ctx.font = '800 18px system-ui, Segoe UI, sans-serif';
+  ctx.fillText(`★  Success By TATKAL PRO APP  ·  PNR ${params.pnrMasked}`, cx + 32, sy + 30);
 
-  // Journey Line Pill
-  const jy = sy + 72;
-  drawRoundedRect(ctx, cx + 18, jy, cw - 36, 52, 12);
-  const jGrad = ctx.createLinearGradient(cx + 18, jy, cx + cw - 18, jy);
+  // 3. Summary Line Bar
+  const jy = sy + 60;
+  drawRoundedRect(ctx, cx + 14, jy, cw - 28, 44, 10);
+  const jGrad = ctx.createLinearGradient(cx + 14, jy, cx + cw - 14, jy);
   jGrad.addColorStop(0, 'rgba(14, 116, 144, 0.72)');
-  jGrad.addColorStop(1, 'rgba(30, 58, 138, 0.65)');
+  jGrad.addColorStop(1, 'rgba(30, 58, 138, 0.68)');
   ctx.fillStyle = jGrad;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
   const quotaDisplay = params.quota === 'GENERAL' ? 'GN' : params.quota;
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 21px system-ui, Segoe UI, sans-serif';
+  ctx.font = '800 18px system-ui, Segoe UI, sans-serif';
   ctx.fillText(
     `${params.fromCode}_${params.toCode}   ${params.trainNo}   ${params.travelClass}:${quotaDisplay}`,
-    cx + 38,
-    jy + 33,
+    cx + 32,
+    jy + 28,
   );
   ctx.fillStyle = '#fde047';
   ctx.textAlign = 'right';
-  ctx.fillText(params.journeyDate, cx + cw - 38, jy + 33);
+  ctx.fillText(params.journeyDate, cx + cw - 32, jy + 28);
 
-  // Two middle pills: User ID & Payment Method
-  const py = jy + 68;
-  const halfW = (cw - 50) / 2;
-  const payName = PAYMENT_LABELS[Math.floor(Math.random() * PAYMENT_LABELS.length)];
+  // 4. Row Two: ID Pill & Payment Mode Pill (exact ticket-panel.html .row.two)
+  const py = jy + 56;
+  const halfW = (cw - 40) / 2;
 
-  drawRoundedRect(ctx, cx + 18, py, halfW, 50, 12);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  // Left: IRCTC ID pill
+  drawRoundedRect(ctx, cx + 14, py, halfW, 44, 10);
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.96)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = '700 13px system-ui, Segoe UI, sans-serif';
-  ctx.fillText('IRCTC ID', cx + 34, py + 18);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 18px system-ui, Segoe UI, sans-serif';
-  ctx.fillText(params.userId, cx + 34, py + 39);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 16px system-ui, Segoe UI, sans-serif';
+  ctx.fillText(params.userId, cx + 32, py + 28);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#475569';
+  ctx.fillText('▾', cx + halfW - 2, py + 28);
 
-  drawRoundedRect(ctx, cx + 32 + halfW, py, halfW, 50, 12);
-  ctx.fillStyle = 'rgba(30, 27, 75, 0.85)';
+  // Right: Payment pill
+  drawRoundedRect(ctx, cx + 26 + halfW, py, halfW, 44, 10);
+  ctx.fillStyle = 'rgba(59, 7, 100, 0.9)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(168, 85, 247, 0.6)';
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.75)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.fillStyle = '#c084fc';
-  ctx.font = '700 13px system-ui, Segoe UI, sans-serif';
-  ctx.fillText('PAYMENT', cx + 48 + halfW, py + 18);
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 18px system-ui, Segoe UI, sans-serif';
-  ctx.fillText(payName, cx + 48 + halfW, py + 39);
+  ctx.font = '800 16px system-ui, Segoe UI, sans-serif';
+  ctx.fillText(params.paymentMode, cx + 44 + halfW, py + 28);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#e9d5ff';
+  ctx.fillText('▾', cx + cw - 30, py + 28);
 
-  // Three small pills: Home IP | Quota | API
-  const qy = py + 64;
-  const thirdW = (cw - 64) / 3;
-  const smallPills = [
-    { label: 'Home IP', border: 'rgba(56, 189, 248, 0.55)', bg: 'rgba(15, 23, 42, 0.85)' },
-    { label: quotaDisplay, border: 'rgba(56, 189, 248, 0.55)', bg: 'rgba(15, 23, 42, 0.85)' },
-    { label: 'API', border: 'rgba(74, 222, 128, 0.75)', bg: 'rgba(20, 83, 45, 0.75)' },
+  // 5. Row Three: Home IP | Quota | API (exact ticket-panel.html .row.three)
+  const qy = py + 54;
+  const thirdW = (cw - 52) / 3;
+  const rowThreePills = [
+    { label: 'Home IP', bg: 'rgba(15, 23, 42, 0.88)', border: 'rgba(56, 189, 248, 0.55)' },
+    { label: quotaDisplay, bg: 'rgba(30, 27, 75, 0.88)', border: 'rgba(129, 140, 248, 0.6)' },
+    { label: 'API', bg: 'rgba(20, 83, 45, 0.85)', border: 'rgba(74, 222, 128, 0.75)' },
   ];
-  smallPills.forEach((p, idx) => {
-    const px = cx + 18 + idx * (thirdW + 14);
-    drawRoundedRect(ctx, px, qy, thirdW, 44, 12);
+  rowThreePills.forEach((p, idx) => {
+    const px = cx + 14 + idx * (thirdW + 12);
+    drawRoundedRect(ctx, px, qy, thirdW, 42, 10);
     ctx.fillStyle = p.bg;
     ctx.fill();
     ctx.strokeStyle = p.border;
@@ -318,34 +324,67 @@ function renderSuccessCardDataUrl(params: {
     ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 17px system-ui, Segoe UI, sans-serif';
-    ctx.fillText(p.label, px + thirdW / 2, qy + 28);
+    ctx.font = '800 16px system-ui, Segoe UI, sans-serif';
+    ctx.fillText(`${p.label}  ▾`, px + thirdW / 2, qy + 27);
   });
 
-  // Bottom Booked Time Bar
-  const by = qy + 58;
-  drawRoundedRect(ctx, cx + 18, by, cw - 36, 58, 14);
-  const botGrad = ctx.createLinearGradient(cx + 18, by, cx + cw - 18, by);
-  botGrad.addColorStop(0, 'rgba(6, 78, 59, 0.85)');
-  botGrad.addColorStop(1, 'rgba(30, 58, 138, 0.75)');
-  ctx.fillStyle = botGrad;
+  // 6. Bottom Run-Slot Bar (exact ticket-panel.html .run-slot: BOOKED TIME + AVL metrics)
+  const by = qy + 56;
+  const clockW = (cw - 40) * 0.6;
+  const metW = (cw - 40) * 0.4;
+
+  // Left: Clock Box (is-frozen BOOKED TIME)
+  drawRoundedRect(ctx, cx + 14, by, clockW, 66, 12);
+  const clkGrad = ctx.createLinearGradient(cx + 14, by, cx + 14 + clockW, by);
+  clkGrad.addColorStop(0, 'rgba(6, 78, 59, 0.85)');
+  clkGrad.addColorStop(1, 'rgba(14, 116, 144, 0.75)');
+  ctx.fillStyle = clkGrad;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(52, 211, 153, 0.7)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  // Clock icon
+  ctx.beginPath();
+  ctx.arc(cx + 44, by + 33, 14, 0, Math.PI * 2);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx + 44, by + 24);
+  ctx.lineTo(cx + 44, by + 33);
+  ctx.lineTo(cx + 51, by + 36);
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#a7f3d0';
-  ctx.font = '700 13px system-ui, Segoe UI, sans-serif';
-  ctx.fillText('BOOKED TIME', cx + 38, by + 22);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 22px monospace';
-  ctx.fillText(params.bookedTime, cx + 38, by + 46);
+  ctx.font = '800 24px monospace';
+  ctx.fillText(params.bookedTime, cx + 72, by + 35);
+  ctx.fillStyle = '#a7f3d0';
+  ctx.font = '700 11px system-ui, Segoe UI, sans-serif';
+  ctx.fillText('BOOKED TIME', cx + 72, by + 53);
 
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#fde047';
-  ctx.font = '800 18px system-ui, Segoe UI, sans-serif';
-  ctx.fillText('CONFIRMED · TATKAL PRO', cx + cw - 38, by + 36);
+  // Right: Metrics Box (AVL-XX|XX)
+  const mx = cx + 26 + clockW;
+  drawRoundedRect(ctx, mx, by, metW, 66, 12);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Green signal bars
+  [10, 16, 22, 28].forEach((bh, i) => {
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(mx + 22 + i * 7, by + 46 - bh, 4, bh);
+  });
+
+  const avlNum = 12 + (parseInt(params.trainNo.slice(-2) || '15', 10) % 45);
+  const secNum = 24 + (parseInt(params.bookedTime.slice(-2) || '10', 10) % 30);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '800 18px monospace';
+  ctx.fillText(`AVL-${avlNum}|${secNum}`, mx + 60, by + 39);
 
   return canvas.toDataURL('image/png');
 }
@@ -365,6 +404,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
   const [acTatkalWindow, setAcTatkalWindow] = useState<'11:00' | '10:00'>('11:00');
   const [journeyDate, setJourneyDate] = useState(defaultJourneyDateStr);
   const [userId, setUserId] = useState(generateRandomUserId);
+  const [paymentMode, setPaymentMode] = useState<'AUTO' | SoftwarePaymentMode>('AUTO');
 
   const ruleWindow = useMemo(
     () => getDefaultWindowForRule(travelClass, quota, acTatkalWindow),
@@ -445,6 +485,10 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
       const cleanTrain = trainNo.trim() || '05077';
       const cleanUid = userId.trim() || generateRandomUserId();
       const pnrMasked = generateMaskedPnr();
+      const resolvedPayMode =
+        paymentMode === 'AUTO'
+          ? SOFTWARE_PAYMENT_MODES[Math.floor(Math.random() * SOFTWARE_PAYMENT_MODES.length)]
+          : paymentMode;
       const dataUrl = renderSuccessCardDataUrl({
         fromCode,
         toCode,
@@ -453,6 +497,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
         quota,
         journeyDate: journeyDate.trim() || defaultJourneyDateStr(),
         userId: cleanUid,
+        paymentMode: resolvedPayMode,
         bookedTime,
         pnrMasked,
       });
@@ -684,6 +729,16 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                   </button>
                 </div>
               </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
+                <select className="input-field" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as 'AUTO' | SoftwarePaymentMode)}>
+                  <option value="AUTO">Auto (PhonePe / Paytm / UPI)</option>
+                  <option value="PHONEPEUPIQR">PHONEPEUPIQR (PhonePe)</option>
+                  <option value="PAYTMUPIQR">PAYTMUPIQR (Paytm)</option>
+                  <option value="IRCUPIID">IRCUPIID (UPI)</option>
+                  <option value="RAZORPAYUPI">RAZORPAYUPI (UPI)</option>
+                </select>
+              </div>
               {(travelClass === '3A' || travelClass === '2A' || travelClass === '1A') && quota !== 'GENERAL' && (
                 <div>
                   <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>AC Tatkal Window</label>
@@ -717,14 +772,14 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                 <button type="submit" className="btn btn-primary" disabled={busy || timerLeft !== null}>
                   <Clock size={15} />
                   {timerLeft !== null
-                    ? `Generating in ${timerLeft}s (${pendingBookedTime})…`
+                    ? `Generating in ${timerLeft}s…`
                     : busy
                       ? 'Rendering…'
                       : 'Generate Success Image'}
                 </button>
                 {timerLeft !== null && (
                   <span className="pill pill-warn" style={{ fontFamily: 'monospace' }}>
-                    Live Timer: {timerLeft}s • Target Booked Time: {pendingBookedTime}
+                    {ruleWindow.label} • Ticking: {formatSecondsToHms(Math.max(0, parseHmsToSeconds(pendingBookedTime || windowStart, 36054) - timerLeft))}
                   </span>
                 )}
               </div>
