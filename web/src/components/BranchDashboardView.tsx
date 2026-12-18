@@ -7,12 +7,13 @@ import {
   LayoutDashboard,
   Search,
   Sliders,
+  Sparkles,
   UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { fetchAccessibleLicenses, fetchBranchAnalytics, toggleUserActive } from '../lib/api';
+import { fetchAccessibleLicenses, fetchBranchAnalytics, fetchDemoGeneratorConfig, toggleUserActive } from '../lib/api';
 import {
   formatUsername,
   getUplineChainInfo,
@@ -28,6 +29,7 @@ import { HierarchyTree } from '../components/HierarchyTree';
 import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
+import { DemoSuccessGenerator } from '../components/DemoSuccessGenerator';
 import { BlockUserModal } from '../components/BlockUserModal';
 import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
@@ -66,23 +68,26 @@ export function BranchDashboardView({
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
   const [billingTarget, setBillingTarget] = useState<MemberBreakdown | null>(null);
+  const [demoGenEnabled, setDemoGenEnabled] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [branchData, licList] = await Promise.all([
+      const [branchData, licList, demoCfg] = await Promise.all([
         fetchBranchAnalytics(),
         fetchAccessibleLicenses(),
+        fetchDemoGeneratorConfig().catch(() => ({ enabled: false, roles: { admin: false, super_seller: false, seller: false } })),
       ]);
       setAnalytics(branchData);
       setLicenses(licList);
+      setDemoGenEnabled(Boolean(demoCfg.enabled) && (role === 'admin' || role === 'super_seller'));
     } catch (err) {
       setError((err as Error).message || 'Failed to load branch dashboard.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     void loadData();
@@ -133,6 +138,9 @@ export function BranchDashboardView({
     { id: 'tree', label: 'Downline Tree', icon: <GitBranch size={16} /> },
     { id: 'licenses', label: 'Licenses & Keys', icon: <KeyRound size={16} /> },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
+    ...(demoGenEnabled && (role === 'admin' || role === 'super_seller')
+      ? [{ id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} /> }]
+      : []),
     { id: 'performance', label: 'Branch Performance', icon: <BarChart3 size={16} /> },
   ];
 
@@ -598,6 +606,10 @@ export function BranchDashboardView({
             </table>
           </div>
         </section>
+      )}
+
+      {activeTab === 'demo-images' && demoGenEnabled && (role === 'admin' || role === 'super_seller') && (
+        <DemoSuccessGenerator role={role} />
       )}
 
       {showCreateModal && (

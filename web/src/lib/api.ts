@@ -3,6 +3,9 @@ import type {
   AppRelease,
   BillingSummary,
   BranchAnalytics,
+  DemoGeneratorConfig,
+  DemoGeneratorRoles,
+  DemoSuccessImage,
   ImageCapture,
   InstallerLinks,
   KeyLog,
@@ -925,4 +928,72 @@ export async function savePortalInstallerLinks(
   });
   if (error) throw error;
   return data as { ok: boolean; download_setup_url: string; update_setup_url: string };
+}
+
+export async function fetchDemoGeneratorConfig(): Promise<DemoGeneratorConfig> {
+  const { data, error } = await supabase.rpc('get_demo_generator_config');
+  if (error) throw error;
+  const obj = (data ?? {}) as Partial<DemoGeneratorConfig>;
+  return {
+    enabled: Boolean(obj.enabled),
+    roles: {
+      admin: Boolean(obj.roles?.admin),
+      super_seller: Boolean(obj.roles?.super_seller),
+      seller: Boolean(obj.roles?.seller),
+    },
+  };
+}
+
+export async function setDemoGeneratorRoles(
+  admin: boolean,
+  superSeller: boolean,
+  seller: boolean,
+): Promise<{ ok: boolean; roles: DemoGeneratorRoles }> {
+  const { data, error } = await supabase.rpc('set_demo_generator_roles', {
+    p_admin: admin,
+    p_super_seller: superSeller,
+    p_seller: seller,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; roles: DemoGeneratorRoles };
+}
+
+export async function saveDemoSuccessImage(input: {
+  fromCode: string;
+  toCode: string;
+  trainNo: string;
+  travelClass: string;
+  quota: string;
+  irctcUserId: string;
+  bookedTime: string;
+  pnrMasked: string;
+  imageDataUrl: string;
+}): Promise<DemoSuccessImage> {
+  const { data, error } = await supabase.rpc('save_demo_success_image', {
+    p_from_code: input.fromCode,
+    p_to_code: input.toCode,
+    p_train_no: input.trainNo,
+    p_travel_class: input.travelClass,
+    p_quota: input.quota,
+    p_irctc_user_id: input.irctcUserId,
+    p_booked_time: input.bookedTime,
+    p_pnr_masked: input.pnrMasked,
+    p_image_data_url: input.imageDataUrl,
+  });
+  if (error) throw error;
+  return data as DemoSuccessImage;
+}
+
+export async function listDemoSuccessImages(): Promise<DemoSuccessImage[]> {
+  const { data, error } = await supabase.rpc('list_demo_success_images');
+  if (error) throw error;
+  return (data ?? []) as DemoSuccessImage[];
+}
+
+export async function deleteDemoSuccessImages(ids: string[]): Promise<{ ok: boolean; deleted_count: number }> {
+  const { data, error } = await supabase.rpc('delete_demo_success_images', {
+    p_ids: ids,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; deleted_count: number };
 }

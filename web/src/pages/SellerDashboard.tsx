@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image as ImageIcon, KeyRound, LayoutDashboard, Wallet } from 'lucide-react';
+import { Image as ImageIcon, KeyRound, LayoutDashboard, Sparkles, Wallet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatUsername } from '../lib/types';
 import {
   fetchAccessibleLicenses,
   fetchBranchAnalytics,
+  fetchDemoGeneratorConfig,
   fetchPaymentSettlements,
   fetchSystemSettings,
 } from '../lib/api';
@@ -12,6 +13,7 @@ import type { BranchAnalytics, LicenseKey, PaymentSettlement } from '../lib/type
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
+import { DemoSuccessGenerator } from '../components/DemoSuccessGenerator';
 
 export function SellerDashboard() {
   const { profile } = useAuth();
@@ -20,6 +22,7 @@ export function SellerDashboard() {
   const [licenses, setLicenses] = useState<LicenseKey[]>([]);
   const [settlements, setSettlements] = useState<PaymentSettlement[]>([]);
   const [allowDirectReset, setAllowDirectReset] = useState(false);
+  const [demoGenEnabled, setDemoGenEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,15 +30,17 @@ export function SellerDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [branchData, licList, settings, settleList] = await Promise.all([
+      const [branchData, licList, settings, settleList, demoCfg] = await Promise.all([
         fetchBranchAnalytics(),
         fetchAccessibleLicenses(),
         fetchSystemSettings(),
         profile?.id ? fetchPaymentSettlements(profile.id) : Promise.resolve([]),
+        fetchDemoGeneratorConfig().catch(() => ({ enabled: false, roles: { admin: false, super_seller: false, seller: false } })),
       ]);
       setAnalytics(branchData);
       setLicenses(licList);
       setSettlements(settleList);
+      setDemoGenEnabled(Boolean(demoCfg.enabled));
       const resetSetting = settings.find((s) => s.key === 'allow_seller_device_reset');
       setAllowDirectReset(Boolean(resetSetting?.value));
     } catch (err) {
@@ -56,6 +61,7 @@ export function SellerDashboard() {
     { id: 'keys', label: 'Customers & Keys', icon: <KeyRound size={16} /> },
     { id: 'wallet', label: 'Wallet & Dues', icon: <Wallet size={16} /> },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
+    ...(demoGenEnabled ? [{ id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} /> }] : []),
     { id: 'overview', label: 'Statistics', icon: <LayoutDashboard size={16} /> },
   ];
 
@@ -224,6 +230,10 @@ export function SellerDashboard() {
 
       {activeTab === 'gallery' && (
         <BookingSuccessGallery licenses={licenses} members={analytics?.member_breakdown ?? []} />
+      )}
+
+      {activeTab === 'demo-images' && demoGenEnabled && (
+        <DemoSuccessGenerator role="seller" />
       )}
 
       {activeTab === 'overview' && analytics && (

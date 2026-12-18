@@ -388,3 +388,29 @@ export function getUplineChainInfo(
   }
   return { parentLabel, adminLabel, adminId };
 }
+
+export interface DemoGeneratorRoles {
+  admin: boolean;
+  super_seller: boolean;
+  seller: boolean;
+}
+
+export interface DemoGeneratorConfig {
+  enabled: boolean;
+  roles: DemoGeneratorRoles;
+}
+
+export interface DemoSuccessImage {
+  id: string;
+  created_by: string;
+  from_code: string;
+  to_code: string;
+  train_no: string;
+  travel_class: string;
+  quota: string;
+  irctc_user_id: string;
+  booked_time: string;
+  pnr_masked: string;
+  image_data_url: string;
+  created_at: string;
+}
