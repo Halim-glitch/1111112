@@ -31,7 +31,7 @@ const RANDOM_ID_PREFIXES = [
   'SagarJ', 'PrakashR', 'KishoreM', 'VikasY', 'RakeshC', 'NitinP',
 ];
 
-const SOFTWARE_PAYMENT_MODES = ['PAYTM UPI QR', 'PHONEPE UPI QR', 'UPI'] as const;
+const SOFTWARE_PAYMENT_MODES = ['PAYTMUPIQR', 'PHONEPEUPIQR', 'UPI'] as const;
 type SoftwarePaymentMode = (typeof SOFTWARE_PAYMENT_MODES)[number];
 type DemoEngineMode = 'WEB' | 'WEB 2' | 'WEB 3' | 'APP';
 
@@ -41,13 +41,10 @@ function generateRandomUserId(): string {
   return `${prefix}${num}`;
 }
 
-/** Fresh unique 10-digit PNR on every generation, masked in 2+XXXX+4 format (e.g. 48XXXX3640). */
+/** Fresh unique 10-digit PNR masked in exact 3+7X software format (e.g. 621XXXXXXX, 684XXXXXXX). */
 function generateUniqueMaskedPnr(): string {
-  const leadChoices = ['2', '4', '6', '8'];
-  const lead = leadChoices[Math.floor(Math.random() * leadChoices.length)];
-  const d2 = Math.floor(Math.random() * 10);
-  const tail = String(Math.floor(1000 + Math.random() * 9000));
-  return `${lead}${d2}XXXX${tail}`;
+  const lead = String(Math.floor(100 + Math.random() * 899));
+  return `${lead}XXXXXXX`;
 }
 
 function normalizeStationCode(raw: string): string {
@@ -66,10 +63,11 @@ function defaultJourneyDateStr(): string {
   return `${dd}-${mm}`;
 }
 
-function formatInrAmount(raw: string): string {
-  const num = parseInt(String(raw || '').replace(/[^\d]/g, ''), 10);
-  if (!Number.isFinite(num) || num <= 0) return '₹1,420';
-  return `₹${num.toLocaleString('en-IN')}`;
+function formatFareNumeric(raw: string): string {
+  const cleaned = String(raw || '').replace(/[^\d.]/g, '');
+  const n = parseFloat(cleaned);
+  if (!Number.isFinite(n) || n <= 0) return '3893.6';
+  return cleaned;
 }
 
 function parseHmsToSeconds(hms: string, fallbackSec: number): number {
@@ -178,7 +176,7 @@ function renderSuccessCardDataUrl(params: {
   journeyDate: string;
   userId: string;
   paymentMode: string;
-  engineMode: Exclude<DemoEngineMode, 'APP'>;
+  pairNumber: 1 | 2;
   amountText: string;
   avlSeats: number;
   bookedTime: string;
@@ -268,18 +266,23 @@ function renderSuccessCardDataUrl(params: {
   ctx.fillStyle = '#10b981';
   ctx.fill();
 
-  // PAIR 1 pill
+  // PAIR pill (1 or 2 person icons)
   drawRoundedRect(ctx, 448, 20, 130, 34, 17);
   ctx.fillStyle = '#dcfce7';
   ctx.fill();
   ctx.strokeStyle = '#16a34a';
   ctx.lineWidth = 2;
   ctx.stroke();
-  drawSvgPath(ctx, SVG_USER, 464, 27, 0.85, '#22c55e');
+  if (params.pairNumber === 2) {
+    drawSvgPath(ctx, SVG_USER, 456, 28, 0.72, '#86efac');
+    drawSvgPath(ctx, SVG_USER, 470, 28, 0.72, '#22c55e');
+  } else {
+    drawSvgPath(ctx, SVG_USER, 464, 27, 0.85, '#22c55e');
+  }
   ctx.fillStyle = '#14532d';
   ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('PAIR 1', 490, 43);
+  ctx.fillText(`PAIR ${params.pairNumber}`, 494, 43);
 
   // Red power circle
   ctx.beginPath();
@@ -312,14 +315,14 @@ function renderSuccessCardDataUrl(params: {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  drawSvgPath(ctx, SVG_TROPHY, 50, sy + 11, 1.0, '#eab308');
+  drawSvgPath(ctx, SVG_TROPHY, 34, sy + 11, 1.0, '#eab308');
   ctx.textAlign = 'left';
   ctx.fillStyle = '#064e3b';
   ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`Success By TATKAL PRO ${params.engineMode} -`, 82, sy + 29);
+  ctx.fillText('Success By TATKAL PRO ...', 72, sy + 29);
 
-  // Outlined PNR pill
-  drawRoundedRect(ctx, 392, sy + 7, 198, 32, 16);
+  // Outlined PNR pill (3 digits + 7 X's)
+  drawRoundedRect(ctx, 382, sy + 7, 224, 32, 16);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.strokeStyle = '#10b981';
@@ -328,9 +331,9 @@ function renderSuccessCardDataUrl(params: {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#047857';
   ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`PNR ${params.pnrMasked}`, 491, sy + 29);
+  ctx.fillText(`PNR ${params.pnrMasked}`, 494, sy + 29);
 
-  // 3. Summary Bar (sky-blue pill + exact Material Train SVG)
+  // 3. Summary Bar (sky-blue pill + diagonal stripes on right + exact Material Train SVG)
   const jy = 138;
   drawRoundedRect(ctx, 14, jy, W - 28, 44, 22);
   const jGrad = ctx.createLinearGradient(14, jy, W - 14, jy);
@@ -339,6 +342,22 @@ function renderSuccessCardDataUrl(params: {
   jGrad.addColorStop(1, '#dbeafe');
   ctx.fillStyle = jGrad;
   ctx.fill();
+
+  // Diagonal right stripes inside summary pill
+  ctx.save();
+  drawRoundedRect(ctx, 14, jy, W - 28, 44, 22);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(147, 197, 253, 0.35)';
+  ctx.lineWidth = 5;
+  for (let sx = W - 95; sx < W + 20; sx += 12) {
+    ctx.beginPath();
+    ctx.moveTo(sx, jy + 48);
+    ctx.lineTo(sx + 26, jy - 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  drawRoundedRect(ctx, 14, jy, W - 28, 44, 22);
   ctx.strokeStyle = '#93c5fd';
   ctx.lineWidth = 2;
   ctx.stroke();
@@ -495,7 +514,11 @@ function renderSuccessCardDataUrl(params: {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#064e3b';
   ctx.font = '900 21px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`${params.amountText}  ·  AVL ${params.avlSeats}`, rx + 58, by + 40);
+  ctx.fillText(`AVL-${params.avlSeats}|${params.amountText}`, rx + 58, by + 40);
+
+  // Bottom accent strip under clock box
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(14, H - 6, leftW, 4);
 
   ctx.restore();
   return canvas.toDataURL('image/png');
@@ -519,7 +542,8 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
   const [userId, setUserId] = useState(generateRandomUserId);
   const [paymentMode, setPaymentMode] = useState<'AUTO' | SoftwarePaymentMode>('AUTO');
   const [engineMode, setEngineMode] = useState<DemoEngineMode>('WEB 2');
-  const [amountInput, setAmountInput] = useState('1420');
+  const [pairNumber, setPairNumber] = useState<1 | 2>(1);
+  const [amountInput, setAmountInput] = useState('3893.6');
   const [avlInput, setAvlInput] = useState('72');
 
   const ruleWindow = useMemo(
@@ -639,7 +663,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
           ? SOFTWARE_PAYMENT_MODES[Math.floor(Math.random() * SOFTWARE_PAYMENT_MODES.length)]
           : paymentMode;
       const avlSeats = Math.max(1, Math.min(999, parseInt(avlInput, 10) || 72));
-      const amountText = formatInrAmount(amountInput);
+      const amountText = formatFareNumeric(amountInput);
 
       const dataUrl = renderSuccessCardDataUrl({
         fromCode,
@@ -650,7 +674,7 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
         journeyDate: journeyDate.trim() || defaultJourneyDateStr(),
         userId: cleanUid,
         paymentMode: resolvedPayMode,
-        engineMode,
+        pairNumber,
         amountText,
         avlSeats,
         bookedTime,
@@ -897,15 +921,14 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                 <input className="input-field mono" value={journeyDate} onChange={(e) => setJourneyDate(e.target.value)} placeholder="18-12" />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Amount (₹ Total Fare)</label>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Amount (Fare)</label>
                 <input
                   className="input-field mono"
-                  type="number"
-                  min={1}
+                  type="text"
                   required
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
-                  placeholder="1420"
+                  placeholder="3893.6"
                 />
               </div>
               <div>
@@ -920,6 +943,13 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
                   onChange={(e) => setAvlInput(e.target.value)}
                   placeholder="72"
                 />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Pair</label>
+                <select className="input-field" value={pairNumber} onChange={(e) => setPairNumber(Number(e.target.value) as 1 | 2)}>
+                  <option value={1}>PAIR 1</option>
+                  <option value={2}>PAIR 2</option>
+                </select>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Auto User ID</label>
@@ -938,9 +968,9 @@ export function DemoSuccessGenerator({ role }: DemoSuccessGeneratorProps) {
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
                 <select className="input-field" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as 'AUTO' | SoftwarePaymentMode)}>
-                  <option value="AUTO">Auto (Paytm / PhonePe / UPI)</option>
-                  <option value="PAYTM UPI QR">PAYTM UPI QR</option>
-                  <option value="PHONEPE UPI QR">PHONEPE UPI QR</option>
+                  <option value="AUTO">Auto (PAYTMUPIQR / PHONEPEUPIQR / UPI)</option>
+                  <option value="PAYTMUPIQR">PAYTMUPIQR</option>
+                  <option value="PHONEPEUPIQR">PHONEPEUPIQR</option>
                   <option value="UPI">UPI</option>
                 </select>
               </div>
