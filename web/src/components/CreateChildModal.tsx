@@ -95,7 +95,7 @@ export function CreateChildModal({
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. sujit"
+              placeholder="Enter operator username"
             />
           </div>
 

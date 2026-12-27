@@ -20,14 +20,20 @@ import {
   type UserPaymentRate,
 } from '../lib/types';
 
+export type BroadcastPartition = 'all' | 'rates' | 'dues' | 'news' | 'offers' | 'telegram' | 'rules';
+
 export function OwnerBroadcastsPanel({
   members,
   initialNews,
   onChanged,
+  initialPartition = 'all',
+  lockedPartition = false,
 }: {
   members: MemberBreakdown[];
   initialNews: { date?: string; items?: unknown[] };
   onChanged: () => Promise<void> | void;
+  initialPartition?: BroadcastPartition;
+  lockedPartition?: boolean;
 }) {
   const [rates, setRates] = useState<RolePaymentRate[]>([]);
   const [userRates, setUserRates] = useState<UserPaymentRate[]>([]);
@@ -74,7 +80,11 @@ export function OwnerBroadcastsPanel({
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [partitionTab, setPartitionTab] = useState<'all' | 'rates' | 'dues' | 'news' | 'rules'>('all');
+  const [partitionTab, setPartitionTab] = useState<BroadcastPartition>(initialPartition);
+
+  useEffect(() => {
+    setPartitionTab(initialPartition);
+  }, [initialPartition]);
 
   const loadPanel = useCallback(async () => {
     try {
@@ -317,53 +327,73 @@ export function OwnerBroadcastsPanel({
       {errorMsg && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10 }}>{errorMsg}</div>}
       {statusMsg && <div className="pill pill-ok" style={{ padding: '9px 14px', borderRadius: 10 }}>{statusMsg}</div>}
 
-      <div className="partition-tabs" role="tablist" aria-label="Rates, Dues & News Partitions">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={partitionTab === 'all'}
-          className={`btn btn-sm ${partitionTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setPartitionTab('all')}
-        >
-          All Partitions
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={partitionTab === 'rates'}
-          className={`btn btn-sm ${partitionTab === 'rates' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setPartitionTab('rates')}
-        >
-          <IndianRupee size={14} /> 1. Key Rates
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={partitionTab === 'dues'}
-          className={`btn btn-sm ${partitionTab === 'dues' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setPartitionTab('dues')}
-        >
-          <Bell size={14} /> 2. Due Reminders ({notifications.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={partitionTab === 'news'}
-          className={`btn btn-sm ${partitionTab === 'news' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setPartitionTab('news')}
-        >
-          <Megaphone size={14} /> 3. Desktop News
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={partitionTab === 'rules'}
-          className={`btn btn-sm ${partitionTab === 'rules' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => setPartitionTab('rules')}
-        >
-          <Sliders size={14} /> 4. Rules, Offers &amp; Links
-        </button>
-      </div>
+      {!lockedPartition && (
+        <div className="partition-tabs" role="tablist" aria-label="Rates, Dues, News, Offers & Telegram Partitions">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'all'}
+            className={`btn btn-sm ${partitionTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('all')}
+          >
+            All Partitions
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'rates'}
+            className={`btn btn-sm ${partitionTab === 'rates' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('rates')}
+          >
+            <IndianRupee size={14} /> Rates
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'dues'}
+            className={`btn btn-sm ${partitionTab === 'dues' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('dues')}
+          >
+            <Bell size={14} /> Dues ({notifications.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'news'}
+            className={`btn btn-sm ${partitionTab === 'news' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('news')}
+          >
+            <Megaphone size={14} /> News / Notices
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'offers'}
+            className={`btn btn-sm ${partitionTab === 'offers' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('offers')}
+          >
+            <Gift size={14} /> Offers
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'telegram'}
+            className={`btn btn-sm ${partitionTab === 'telegram' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('telegram')}
+          >
+            <Link2 size={14} /> Telegram &amp; Links
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={partitionTab === 'rules'}
+            className={`btn btn-sm ${partitionTab === 'rules' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setPartitionTab('rules')}
+          >
+            <Sliders size={14} /> Key Rules
+          </button>
+        </div>
+      )}
 
       {/* 1. Payment Rates Matrix */}
       {(partitionTab === 'all' || partitionTab === 'rates') && (
@@ -535,9 +565,8 @@ export function OwnerBroadcastsPanel({
       </section>
       )}
 
-      {/* Demo Keys Master Switch + 30-Day Cap + Owner Channel Links */}
+      {/* Demo Keys Master Switch + 30-Day Cap */}
       {(partitionTab === 'all' || partitionTab === 'rules') && (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
         <section className="glass-card partition-card partition-card--rules" style={{ padding: 18 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sliders size={17} color="var(--cyan)" />
@@ -603,12 +632,17 @@ export function OwnerBroadcastsPanel({
             </div>
           </form>
         </section>
+      )}
 
-        <section className="glass-card" style={{ padding: 18 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Link2 size={17} color="var(--cyan)" />
-            Telegram &amp; WhatsApp Channel Links
-          </h2>
+      {(partitionTab === 'all' || partitionTab === 'telegram') && (
+        <section className="glass-card partition-card partition-card--telegram" style={{ padding: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Link2 size={17} color="#0ea5e9" />
+              Telegram &amp; WhatsApp Channel Links
+            </h2>
+            <span className="pill pill-cyan">PARTITION • TELEGRAM</span>
+          </div>
           <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
             Official links displayed on the login portal, dashboards, and desktop software.
           </p>
@@ -644,12 +678,17 @@ export function OwnerBroadcastsPanel({
             </div>
           </form>
         </section>
+      )}
 
-        <section className="glass-card" style={{ padding: 18, borderColor: offerEnabled ? 'rgba(251, 191, 36, 0.45)' : undefined }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Gift size={17} color="#fbbf24" />
-            Seller-Only Offer (Buy N Keys, Get M Free)
-          </h2>
+      {(partitionTab === 'all' || partitionTab === 'offers') && (
+        <section className="glass-card partition-card partition-card--offers" style={{ padding: 18, borderColor: offerEnabled ? 'rgba(251, 191, 36, 0.45)' : undefined }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Gift size={17} color="#f59e0b" />
+              Seller-Only Offer (Buy N Keys, Get M Free)
+            </h2>
+            <span className="pill pill-role-owner">PARTITION • OFFERS</span>
+          </div>
           <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
             Toggle ON to enable this bonus scheme strictly for <strong>Sellers only</strong> (hidden from Admin, Master &amp; Super Seller).
           </p>
@@ -709,7 +748,6 @@ export function OwnerBroadcastsPanel({
             </div>
           </form>
         </section>
-      </div>
       )}
 
       {/* 2. Payment Due Reminders & Alerts */}

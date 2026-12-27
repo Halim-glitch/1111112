@@ -127,12 +127,24 @@ export function LoginPage() {
         preserveAspectRatio="none"
         aria-hidden="true"
       >
+        <defs>
+          <linearGradient id="loginWaveGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="rgba(79, 70, 229, 0.14)" />
+            <stop offset="50%" stopColor="rgba(6, 182, 212, 0.12)" />
+            <stop offset="100%" stopColor="rgba(16, 185, 129, 0.14)" />
+          </linearGradient>
+          <linearGradient id="loginWaveGrad2" x1="100%" y1="0%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="rgba(245, 158, 11, 0.12)" />
+            <stop offset="50%" stopColor="rgba(139, 92, 246, 0.10)" />
+            <stop offset="100%" stopColor="rgba(37, 99, 235, 0.12)" />
+          </linearGradient>
+        </defs>
         <path
-          fill="rgba(79, 70, 229, 0.08)"
+          fill="url(#loginWaveGrad1)"
           d="M0,192L60,176C120,160,240,128,360,138.7C480,149,600,203,720,213.3C840,224,960,192,1080,165.3C1200,139,1320,117,1380,106.7L1440,96L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z"
         />
         <path
-          fill="rgba(6, 182, 212, 0.07)"
+          fill="url(#loginWaveGrad2)"
           d="M0,256L80,234.7C160,213,320,171,480,176C640,181,800,235,960,245.3C1120,256,1280,224,1360,208L1440,192L1440,320L1360,320C1280,320,1120,320,960,320C800,320,640,320,480,320C320,320,160,320,80,320L0,320Z"
         />
       </svg>
@@ -174,7 +186,7 @@ export function LoginPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. halim or sujit"
+                placeholder="Enter operator username"
               />
             </div>
           </div>

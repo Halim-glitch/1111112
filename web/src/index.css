@@ -702,6 +702,15 @@ select.input-field {
   border-radius: var(--radius-sm);
 }
 
+@media (min-width: 921px) {
+  .dash-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 920px) {
   .dash-layout {
     grid-template-columns: 1fr;
@@ -827,6 +836,15 @@ select.input-field {
   display: none;
 }
 
+@media (min-width: 921px) {
+  .dash-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 920px) {
   .mobile-nav-toggle {
     display: inline-flex;
@@ -944,6 +962,14 @@ select.input-field {
 
 .partition-card--rules {
   border-top: 4px solid #0284c7;
+}
+
+.partition-card--offers {
+  border-top: 4px solid #f59e0b;
+}
+
+.partition-card--telegram {
+  border-top: 4px solid #0ea5e9;
 }
 
 /* Key Generate Celebration Pop-Up & Confetti */

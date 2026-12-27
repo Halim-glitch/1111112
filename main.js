@@ -1110,9 +1110,33 @@ function lockPendingGuard() {
  *      temporary failure     → retryable connection error (Retry / Quit); stay locked
  * Cached leftDays / expiry / earlier successes never unlock the app.
  */
+/**
+ * Optional License Re-Entry Flag on Close/Re-Open:
+ * Enable by setting TATKAL_REQUIRE_LICENSE_REENTRY=1 in env or
+ * { "requireLicenseReentryOnRestart": true } in userData/tatkal_config.json.
+ * Default is false (preserves normal safeStorage encrypted session persistence).
+ */
+function shouldRequireLicenseReentryOnRestart() {
+  if (process.env.TATKAL_REQUIRE_LICENSE_REENTRY === '1') return true;
+  try {
+    const cfgPath = path.join(app.getPath('userData'), 'tatkal_config.json');
+    if (fs.existsSync(cfgPath)) {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      if (cfg && cfg.requireLicenseReentryOnRestart === true) return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
 async function runLicenseGate() {
   licenseUnlocked = false;
   mainAppOpened = false;
+
+  if (shouldRequireLicenseReentryOnRestart()) {
+    console.log('[TATKAL License] Re-entry on restart enabled; prompting License Gate.');
+    createLicenseWindow();
+    return;
+  }
 
   let saved = { key: '', name: '' };
   try {

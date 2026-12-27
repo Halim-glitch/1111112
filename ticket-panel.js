@@ -130,12 +130,27 @@ const SUCCESS_THEME_IDS = [
 let successThemeSeqIdx = 0;
 let lastSavedPdfPath = '';
 
+function getActiveSuccessThemePool() {
+  try {
+    const raw = window.localStorage.getItem('tatkal_success_theme_pool_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((id) => SUCCESS_THEME_IDS.includes(id)).slice(0, 10);
+        if (valid.length > 0) return valid;
+      }
+    }
+  } catch (_) {}
+  return SUCCESS_THEME_IDS;
+}
+
 function pickSuccessTheme(mode = 'sequential', fixedId = 'electric-blue') {
+  const pool = getActiveSuccessThemePool();
   if (mode === 'fixed' && SUCCESS_THEME_IDS.includes(fixedId)) return fixedId;
   if (mode === 'random') {
-    return SUCCESS_THEME_IDS[Math.floor(Math.random() * SUCCESS_THEME_IDS.length)];
+    return pool[Math.floor(Math.random() * pool.length)];
   }
-  const theme = SUCCESS_THEME_IDS[successThemeSeqIdx % SUCCESS_THEME_IDS.length];
+  const theme = pool[successThemeSeqIdx % pool.length];
   successThemeSeqIdx += 1;
   return theme;
 }

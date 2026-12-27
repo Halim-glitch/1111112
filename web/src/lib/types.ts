@@ -432,6 +432,7 @@ export type SuccessCardThemeMode = 'fixed' | 'sequential' | 'random';
 export interface SuccessCardSettings {
   themeMode: SuccessCardThemeMode;
   fixedThemeId: SuccessCardThemeId;
+  selectedThemeIds?: SuccessCardThemeId[];
   cardWidth: number;
   padding: number;
   fontSize: number;

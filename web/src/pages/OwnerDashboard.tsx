@@ -3,10 +3,14 @@ import {
   Activity,
   Bell,
   FileText,
+  Gift,
   GitBranch,
   Image as ImageIcon,
+  IndianRupee,
   KeyRound,
   LayoutDashboard,
+  Link2,
+  Megaphone,
   PackageCheck,
   Palette,
   Search,
@@ -50,6 +54,11 @@ import {
   ROLE_LABEL_MAP,
 } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
+import {
+  loadOwnerBranding,
+  OWNER_BRANDING_STORAGE_KEY,
+  type OwnerBrandingConfig,
+} from '../components/BrandLogo';
 import { HierarchyTree } from '../components/HierarchyTree';
 import { CreateChildModal } from '../components/CreateChildModal';
 import { QuotaModal } from '../components/QuotaModal';
@@ -144,6 +153,8 @@ export function OwnerDashboard() {
     };
   });
   const [uiKeyFormatSavedMsg, setUiKeyFormatSavedMsg] = useState<string | null>(null);
+  const [ownerBranding, setOwnerBranding] = useState<OwnerBrandingConfig>(loadOwnerBranding);
+  const [brandingMsg, setBrandingMsg] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -345,7 +356,12 @@ export function OwnerDashboard() {
     { id: 'branches', label: 'Users & Hierarchy', icon: <Users size={16} />, group: 'Users & Quota' },
     { id: 'tree', label: 'Hierarchy Tree', icon: <GitBranch size={16} />, group: 'Users & Quota' },
     { id: 'quotas', label: 'Quota Management', icon: <Sliders size={16} />, group: 'Users & Quota' },
-    { id: 'broadcasts', label: 'Rates, Dues & News', icon: <Bell size={16} />, group: 'Rates, Dues & News' },
+    { id: 'rates', label: 'Rates', icon: <IndianRupee size={16} />, group: 'Rates, Dues & Offers' },
+    { id: 'dues', label: 'Dues & Reminders', icon: <Bell size={16} />, group: 'Rates, Dues & Offers' },
+    { id: 'news', label: 'News / Notices', icon: <Megaphone size={16} />, group: 'Rates, Dues & Offers' },
+    { id: 'offers', label: 'Offers', icon: <Gift size={16} />, group: 'Rates, Dues & Offers' },
+    { id: 'telegram', label: 'Telegram & Links', icon: <Link2 size={16} />, group: 'Rates, Dues & Offers' },
+    { id: 'broadcasts', label: 'All Broadcasts & Rules', icon: <Sliders size={16} />, group: 'Rates, Dues & Offers' },
     { id: 'settings', label: 'Settings & Key Format', icon: <Settings size={16} />, group: 'System & Logs' },
     { id: 'releases', label: 'Releases & Downloads', icon: <PackageCheck size={16} />, group: 'System & Logs' },
     { id: 'audit', label: 'Audit Log', icon: <FileText size={16} />, group: 'System & Logs' },
@@ -1051,8 +1067,23 @@ export function OwnerDashboard() {
         <DemoSuccessGenerator role="owner" />
       )}
 
+      {activeTab === 'rates' && (
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="rates" lockedPartition />
+      )}
+      {activeTab === 'dues' && (
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="dues" lockedPartition />
+      )}
+      {activeTab === 'news' && (
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="news" lockedPartition />
+      )}
+      {activeTab === 'offers' && (
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="offers" lockedPartition />
+      )}
+      {activeTab === 'telegram' && (
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="telegram" lockedPartition />
+      )}
       {activeTab === 'broadcasts' && (
-        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} />
+        <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="all" />
       )}
 
       {activeTab === 'releases' && (
@@ -1454,6 +1485,128 @@ export function OwnerDashboard() {
                 </div>
               );
             })()}
+          </section>
+
+          <section className="glass-card" style={{ padding: 18 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={17} style={{ color: 'var(--cyan)' }} />
+                  Owner Software Branding Controls
+                </h2>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  Customize the Software Name, Logo asset (URL or image upload), and Accent Preset across the portal without altering licensing or desktop core logic.
+                </p>
+              </div>
+              <span className="pill pill-role-owner">OWNER BRANDING</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Software Name
+                </label>
+                <input
+                  className="input-field"
+                  value={ownerBranding.softwareName}
+                  onChange={(e) => {
+                    setOwnerBranding((prev) => ({ ...prev, softwareName: e.target.value }));
+                    setBrandingMsg(null);
+                  }}
+                  placeholder="TATKAL PRO"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Logo Image URL (optional)
+                </label>
+                <input
+                  className="input-field"
+                  value={ownerBranding.logoUrl}
+                  onChange={(e) => {
+                    setOwnerBranding((prev) => ({ ...prev, logoUrl: e.target.value }));
+                    setBrandingMsg(null);
+                  }}
+                  placeholder="Leave blank for default TATKAL PRO SVG"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Upload Custom Logo Asset
+                </label>
+                <input
+                  className="input-field"
+                  type="file"
+                  accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setOwnerBranding((prev) => ({ ...prev, logoUrl: reader.result as string }));
+                        setBrandingMsg('Logo image loaded — click Save Branding to apply.');
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                  Accent Preset
+                </label>
+                <select
+                  className="input-field"
+                  value={ownerBranding.accentPreset}
+                  onChange={(e) => {
+                    setOwnerBranding((prev) => ({
+                      ...prev,
+                      accentPreset: e.target.value as OwnerBrandingConfig['accentPreset'],
+                    }));
+                    setBrandingMsg(null);
+                  }}
+                >
+                  <option value="indigo">Indigo Royal (Default)</option>
+                  <option value="cyan">Electric Cyan</option>
+                  <option value="emerald">Emerald Mint</option>
+                  <option value="amber">Amber Gold</option>
+                  <option value="violet">Violet Pulse</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const resetVal: OwnerBrandingConfig = { softwareName: 'TATKAL PRO', logoUrl: '', accentPreset: 'indigo' };
+                  setOwnerBranding(resetVal);
+                  localStorage.setItem(OWNER_BRANDING_STORAGE_KEY, JSON.stringify(resetVal));
+                  window.dispatchEvent(new Event('tatkal-branding-updated'));
+                  setBrandingMsg('Branding reset to TATKAL PRO default.');
+                }}
+              >
+                Reset Default
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  localStorage.setItem(OWNER_BRANDING_STORAGE_KEY, JSON.stringify(ownerBranding));
+                  window.dispatchEvent(new Event('tatkal-branding-updated'));
+                  setBrandingMsg('Owner branding saved and applied across portal.');
+                }}
+              >
+                Save Branding
+              </button>
+            </div>
+            {brandingMsg && (
+              <div className="pill pill-ok" style={{ marginTop: 10, padding: '6px 12px', borderRadius: 10 }}>
+                {brandingMsg}
+              </div>
+            )}
           </section>
         </div>
       )}

@@ -115,24 +115,73 @@ async function generateQrBase64(qrText) {
   }
 }
 
+const os = require('os');
+
+function isDirWritable(dir) {
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.accessSync(dir, fs.constants.W_OK);
+    const probe = path.join(dir, `.write_probe_${process.pid}_${Date.now()}.tmp`);
+    fs.writeFileSync(probe, 'ok', 'utf8');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function getDesktopPrintFolder(customDesktopDir) {
-  let desktop = String(customDesktopDir || '').trim();
-  if (!desktop) {
+  const candidates = [];
+  const custom = String(customDesktopDir || '').trim();
+  if (custom) {
+    candidates.push({ dir: path.join(custom, 'Tatkal Pro'), reason: '' });
+  } else {
     try {
-      desktop = app.getPath('desktop');
-    } catch {
-      desktop = path.join(process.env.USERPROFILE || process.env.HOME || '.', 'Desktop');
+      const d = app.getPath('desktop');
+      if (d) candidates.push({ dir: path.join(d, 'Tatkal Pro'), reason: '' });
+    } catch (_) {}
+    if (process.env.OneDrive) {
+      candidates.push({
+        dir: path.join(process.env.OneDrive, 'Desktop', 'Tatkal Pro'),
+        reason: 'OneDrive Desktop fallback',
+      });
     }
-    if (!fs.existsSync(desktop) && process.env.OneDrive) {
-      const od = path.join(process.env.OneDrive, 'Desktop');
-      if (fs.existsSync(od)) desktop = od;
+    if (process.env.USERPROFILE) {
+      candidates.push({
+        dir: path.join(process.env.USERPROFILE, 'Desktop', 'Tatkal Pro'),
+        reason: 'USERPROFILE Desktop fallback',
+      });
+    }
+    try {
+      const docs = app.getPath('documents');
+      if (docs) {
+        candidates.push({
+          dir: path.join(docs, 'Tatkal Pro'),
+          reason: 'Desktop folder unwritable (Controlled Folder Access/permissions); saved to Documents\\Tatkal Pro',
+        });
+      }
+    } catch (_) {}
+    try {
+      const ud = app.getPath('userData');
+      if (ud) {
+        candidates.push({
+          dir: path.join(ud, 'Tatkal Pro Tickets'),
+          reason: 'Desktop & Documents unwritable; saved to AppData\\Tatkal Pro Tickets',
+        });
+      }
+    } catch (_) {}
+  }
+
+  for (const c of candidates) {
+    if (isDirWritable(c.dir)) {
+      return c.dir;
     }
   }
-  const folder = path.join(desktop, 'Tatkal Pro');
-  if (!fs.existsSync(folder)) {
-    fs.mkdirSync(folder, { recursive: true });
-  }
-  return folder;
+  const fallbackTemp = path.join(os.tmpdir(), 'Tatkal Pro');
+  fs.mkdirSync(fallbackTemp, { recursive: true });
+  return fallbackTemp;
 }
 
 function mapJourneyData(fullApiResponse, qrBase64) {
@@ -519,8 +568,8 @@ async function htmlToPdf(html, pdfPath) {
       images: true,
     },
   });
+  const tmpHtml = path.join(os.tmpdir(), `tatkal_ers_${process.pid}_${Date.now()}.tmp.html`);
   try {
-    const tmpHtml = `${pdfPath}.tmp.html`;
     fs.writeFileSync(tmpHtml, html, 'utf8');
     await win.loadFile(tmpHtml);
     await new Promise((r) => setTimeout(r, 800));
@@ -534,7 +583,6 @@ async function htmlToPdf(html, pdfPath) {
     return pdfPath;
   } finally {
     try {
-      const tmpHtml = `${pdfPath}.tmp.html`;
       if (fs.existsSync(tmpHtml)) fs.unlinkSync(tmpHtml);
     } catch (_) {}
     try {
@@ -578,28 +626,35 @@ async function printTicket(fullApiResponse) {
     return { ok: true, path: pdfPath };
   } catch (e) {
     const msg = e?.message || String(e);
-    console.warn('[TATKAL Print] failed', msg);
-    return { ok: false, error: msg };
+    const errorCode = /EACCES|EPERM|EROFS/i.test(msg) ? 'ERR_DESKTOP_DIR_UNWRITABLE' : 'ERR_PDF_GENERATION_FAILED';
+    console.warn(`[TATKAL Print] ${errorCode}:`, msg);
+    return { ok: false, errorCode, error: `${errorCode}: ${msg}` };
   }
 }
 
 /**
  * Print an existing, valid non-empty PDF file via Electron's OS print dialog.
+ * Falls back to opening the PDF in the OS PDF viewer when no printers exist or Chromium PDF print fails.
  * Never alters booking status or triggers a new booking/payment.
  */
 async function printSavedPdf(pdfPath) {
+  const { shell } = require('electron');
   const target = String(pdfPath || '').trim();
   if (!target || !fs.existsSync(target)) {
-    return { ok: false, error: 'PDF file not found on Desktop' };
+    console.warn('[TATKAL Print] ERR_PDF_NOT_FOUND:', target);
+    return { ok: false, errorCode: 'ERR_PDF_NOT_FOUND', error: 'ERR_PDF_NOT_FOUND: PDF file not found' };
   }
   let stat;
   try {
     stat = fs.statSync(target);
   } catch (e) {
-    return { ok: false, error: e?.message || 'Cannot read PDF file' };
+    const msg = e?.message || 'Cannot read PDF file';
+    console.warn('[TATKAL Print] ERR_PDF_UNREADABLE:', msg);
+    return { ok: false, errorCode: 'ERR_PDF_UNREADABLE', error: `ERR_PDF_UNREADABLE: ${msg}` };
   }
   if (!stat.size || stat.size < 100) {
-    return { ok: false, error: 'PDF file is empty or invalid' };
+    console.warn('[TATKAL Print] ERR_PDF_EMPTY:', stat.size);
+    return { ok: false, errorCode: 'ERR_PDF_EMPTY', error: 'ERR_PDF_EMPTY: PDF file is empty or invalid' };
   }
   const win = new BrowserWindow({
     show: false,
@@ -619,16 +674,41 @@ async function printSavedPdf(pdfPath) {
       ? await win.webContents.getPrintersAsync().catch(() => [])
       : [];
     if (Array.isArray(printers) && printers.length === 0) {
-      return { ok: false, error: 'No printers available on this system' };
+      console.warn('[TATKAL Print] ERR_NO_PRINTERS — opening PDF preview fallback:', target);
+      const openErr = await shell.openPath(target).catch((err) => err?.message || 'open_failed');
+      return {
+        ok: true,
+        previewFallback: true,
+        errorCode: 'ERR_NO_PRINTERS',
+        warning: openErr ? 'No printers found' : 'No OS printer configured — opened PDF preview for manual print',
+      };
     }
     return await new Promise((resolve) => {
-      win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
-        if (success) resolve({ ok: true });
-        else resolve({ ok: false, error: failureReason || 'Print cancelled or no printer ready' });
+      win.webContents.print({ silent: false, printBackground: true }, async (success, failureReason) => {
+        if (success) {
+          resolve({ ok: true });
+        } else {
+          const reason = failureReason || 'Print cancelled or no printer ready';
+          console.warn('[TATKAL Print] ERR_PRINT_FAILED:', reason, '— opening PDF preview fallback');
+          if (!/cancel/i.test(reason)) {
+            await shell.openPath(target).catch(() => {});
+            resolve({
+              ok: true,
+              previewFallback: true,
+              errorCode: 'ERR_PRINT_FAILED',
+              warning: `ERR_PRINT_FAILED (${reason}) — opened PDF preview`,
+            });
+          } else {
+            resolve({ ok: false, errorCode: 'ERR_PRINT_CANCELLED', error: reason });
+          }
+        }
       });
     });
   } catch (e) {
-    return { ok: false, error: e?.message || String(e) };
+    const msg = e?.message || String(e);
+    console.warn('[TATKAL Print] ERR_PRINT_EXCEPTION:', msg, '— opening PDF preview fallback');
+    await shell.openPath(target).catch(() => {});
+    return { ok: true, previewFallback: true, errorCode: 'ERR_PRINT_EXCEPTION', warning: `Opened PDF preview (${msg})` };
   } finally {
     try {
       if (!win.isDestroyed()) win.destroy();

@@ -107,9 +107,17 @@ export function SuccessCardDesigner() {
     setError(null);
     setNotice(null);
     try {
-      await saveSuccessCardSettings(draft);
-      setSavedSettings(draft);
-      setNotice('Success Card Designer settings saved and applied to production.');
+      const resPool = draft.selectedThemeIds?.length
+        ? draft.selectedThemeIds
+        : SUCCESS_THEME_PRESETS.map((t) => t.id);
+      await saveSuccessCardSettings({ ...draft, selectedThemeIds: resPool });
+      try {
+        localStorage.setItem('tatkal_success_theme_pool_v1', JSON.stringify(resPool));
+      } catch {
+        // ignore storage errors
+      }
+      setSavedSettings({ ...draft, selectedThemeIds: resPool });
+      setNotice(`Success Card Designer settings saved (${resPool.length} template(s) in rotation).`);
     } catch (err) {
       setError((err as Error).message || 'Failed to save settings.');
     } finally {
@@ -123,13 +131,30 @@ export function SuccessCardDesigner() {
     setNotice('Reset to default settings (click Save to apply to production).');
   };
 
+  const activePool =
+    draft.selectedThemeIds && draft.selectedThemeIds.length > 0
+      ? draft.selectedThemeIds
+      : SUCCESS_THEME_PRESETS.map((t) => t.id);
+
+  const toggleThemeInPool = (id: SuccessCardThemeId) => {
+    setDraft((prev) => {
+      const current = prev.selectedThemeIds && prev.selectedThemeIds.length > 0
+        ? prev.selectedThemeIds
+        : SUCCESS_THEME_PRESETS.map((t) => t.id);
+      const exists = current.includes(id);
+      if (exists && current.length <= 1) return prev;
+      const next = exists ? current.filter((x) => x !== id) : [...current, id].slice(0, 10);
+      return { ...prev, selectedThemeIds: next };
+    });
+  };
+
   const handleTestSuccessCard = () => {
     let nextTheme: SuccessCardThemeId = draft.fixedThemeId;
     if (draft.themeMode === 'sequential') {
-      nextTheme = SUCCESS_THEME_PRESETS[seqIndex % SUCCESS_THEME_PRESETS.length].id;
-      setSeqIndex((prev) => (prev + 1) % SUCCESS_THEME_PRESETS.length);
+      nextTheme = activePool[seqIndex % activePool.length];
+      setSeqIndex((prev) => (prev + 1) % activePool.length);
     } else if (draft.themeMode === 'random') {
-      nextTheme = SUCCESS_THEME_PRESETS[Math.floor(Math.random() * SUCCESS_THEME_PRESETS.length)].id;
+      nextTheme = activePool[Math.floor(Math.random() * activePool.length)];
     }
     setTestToastTheme(nextTheme);
     setTestToastVisible(true);
@@ -157,10 +182,22 @@ export function SuccessCardDesigner() {
               <Palette size={16} color="var(--cyan)" /> Success Card Designer — 10 Themes
             </h2>
             <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-              Click any theme to preview, choose Fixed / Sequential / Random rotation, and customize card layout.
+              Click any theme to preview, toggle up to 10 templates in rotation ({activePool.length}/10 active), and customize card layout.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                setDraft((p) => ({
+                  ...p,
+                  selectedThemeIds: SUCCESS_THEME_PRESETS.map((t) => t.id),
+                }))
+              }
+            >
+              Select All 10
+            </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowAllThemes((v) => !v)}>
               <Grid size={14} /> {showAllThemes ? 'Single Preview' : 'View All 10 Themes'}
             </button>
@@ -179,29 +216,50 @@ export function SuccessCardDesigner() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 10 }}>
           {SUCCESS_THEME_PRESETS.map((t) => {
             const active = selectedTheme === t.id;
+            const inPool = activePool.includes(t.id);
             return (
-              <button
+              <div
                 key={t.id}
-                type="button"
-                onClick={() => {
-                  setSelectedTheme(t.id);
-                  if (draft.themeMode === 'fixed') {
-                    setDraft((p) => ({ ...p, fixedThemeId: t.id }));
-                  }
-                }}
                 style={{
-                  textAlign: 'left',
                   padding: 8,
                   borderRadius: 10,
                   border: active ? `2px solid ${t.borderColor}` : '1px solid #e2e8f0',
                   background: active ? '#eff6ff' : '#ffffff',
                   color: '#0f172a',
-                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
                 }}
               >
-                <div style={{ height: 18, borderRadius: 6, background: t.headerBg, marginBottom: 6 }} />
-                <div style={{ fontSize: 11.5, fontWeight: 700 }}>{t.name}</div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTheme(t.id);
+                    if (draft.themeMode === 'fixed') {
+                      setDraft((p) => ({ ...p, fixedThemeId: t.id }));
+                    }
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: 0,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ height: 18, borderRadius: 6, background: t.headerBg, marginBottom: 6 }} />
+                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>{t.name}</div>
+                </button>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#475569', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={inPool}
+                    onChange={() => toggleThemeInPool(t.id)}
+                  />
+                  In Rotation
+                </label>
+              </div>
             );
           })}
         </div>
