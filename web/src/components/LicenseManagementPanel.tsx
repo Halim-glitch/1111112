@@ -12,8 +12,10 @@ import {
   Search,
   Send,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
 import {
   blockLicenseKey,
@@ -131,6 +133,14 @@ export function LicenseManagementPanel({
   const [sellerBonus, setSellerBonus] = useState<SellerBonusStatus | null>(null);
   const [claimingBonus, setClaimingBonus] = useState(false);
   const [claimedBonusKeys, setClaimedBonusKeys] = useState<Array<{ id: string; full_key: string; expires_at: string }>>([]);
+  const [celebrationData, setCelebrationData] = useState<{
+    key: string;
+    keyName?: string | null;
+    durationDays: number;
+    mode: 'single' | 'demo' | 'bonus';
+    extraCount?: number;
+  } | null>(null);
+  const [celebrationCopied, setCelebrationCopied] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -315,6 +325,13 @@ export function LicenseManagementPanel({
       saveSessionKey(rec);
       setSessionKeys((prev) => ({ ...prev, [res.id]: rec }));
       setLatestGenerated(res.license_key);
+      setCelebrationCopied(false);
+      setCelebrationData({
+        key: res.license_key,
+        keyName: res.key_name,
+        durationDays: res.duration_days,
+        mode: 'single',
+      });
       setCustomKey('');
       setKeyName('');
       setKeyAvailStatus(null);
@@ -337,6 +354,16 @@ export function LicenseManagementPanel({
     try {
       const res = await generateDemoKeysBatch(demoBatchLabel, demoAssignedTo || null);
       setLatestDemoKeys(res.keys || []);
+      if (res.keys?.length) {
+        setCelebrationCopied(false);
+        setCelebrationData({
+          key: res.keys[0].license_key,
+          keyName: `${res.keys.length} Serial Demo Keys`,
+          durationDays: res.duration_days,
+          mode: 'demo',
+          extraCount: res.keys.length - 1,
+        });
+      }
       setActionSuccess(
         `Generated 10 serial Demo Keys (${res.duration_days} days each). Published and ready for activation!`,
       );
@@ -392,6 +419,16 @@ export function LicenseManagementPanel({
     try {
       const res = await claimSellerBonusKeys();
       setClaimedBonusKeys(res.keys);
+      if (res.keys?.length) {
+        setCelebrationCopied(false);
+        setCelebrationData({
+          key: res.keys[0].full_key,
+          keyName: `${res.claimed_count} Free Bonus Key(s)`,
+          durationDays: 30,
+          mode: 'bonus',
+          extraCount: res.keys.length - 1,
+        });
+      }
       setActionSuccess(`Claimed ${res.claimed_count} free bonus key(s)!`);
       const fresh = await fetchSellerBonusStatus();
       setSellerBonus(fresh);
@@ -1270,6 +1307,126 @@ export function LicenseManagementPanel({
             }
           }}
         />
+      )}
+
+      {celebrationData && (
+        <div
+          className="celebration-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="key-celebration-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCelebrationData(null);
+          }}
+        >
+          <div className="celebration-modal">
+            <div className="confetti-layer" aria-hidden="true">
+              {[
+                { left: '8%', bg: '#4f46e5', tx: '-26px', rot: '280deg', delay: '0s' },
+                { left: '14%', bg: '#06b6d4', tx: '18px', rot: '-240deg', delay: '0.06s' },
+                { left: '22%', bg: '#10b981', tx: '-14px', rot: '310deg', delay: '0.12s' },
+                { left: '30%', bg: '#f59e0b', tx: '28px', rot: '220deg', delay: '0.04s' },
+                { left: '38%', bg: '#ec4899', tx: '-20px', rot: '-300deg', delay: '0.1s' },
+                { left: '46%', bg: '#8b5cf6', tx: '16px', rot: '360deg', delay: '0.02s' },
+                { left: '54%', bg: '#2563eb', tx: '-22px', rot: '-260deg', delay: '0.08s' },
+                { left: '62%', bg: '#10b981', tx: '24px', rot: '290deg', delay: '0.14s' },
+                { left: '70%', bg: '#f59e0b', tx: '-18px', rot: '-320deg', delay: '0.05s' },
+                { left: '78%', bg: '#06b6d4', tx: '22px', rot: '250deg', delay: '0.11s' },
+                { left: '86%', bg: '#4f46e5', tx: '-24px', rot: '-290deg', delay: '0.03s' },
+                { left: '92%', bg: '#ec4899', tx: '14px', rot: '340deg', delay: '0.09s' },
+              ].map((p, idx) => (
+                <span
+                  key={idx}
+                  className="confetti-piece"
+                  style={
+                    {
+                      left: p.left,
+                      background: p.bg,
+                      animationDelay: p.delay,
+                      '--tx': p.tx,
+                      '--rot': p.rot,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </div>
+
+            <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <span className="pill pill-ok" style={{ fontSize: 11.5, padding: '4px 10px' }}>
+                  <Sparkles size={13} />
+                  {celebrationData.mode === 'demo'
+                    ? 'DEMO BATCH GENERATED'
+                    : celebrationData.mode === 'bonus'
+                      ? 'FREE BONUS CLAIMED'
+                      : 'KEY GENERATED'}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close celebration modal"
+                  onClick={() => setCelebrationData(null)}
+                  style={{
+                    background: '#f1f5f9',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 8,
+                    padding: 5,
+                    color: '#475569',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div>
+                <h3 id="key-celebration-title" style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#0f172a' }}>
+                  License Key Ready!
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#475569' }}>
+                  {celebrationData.keyName ? `${celebrationData.keyName} • ` : ''}
+                  Valid for <strong>{celebrationData.durationDays} days</strong>
+                  {celebrationData.extraCount ? ` (+${celebrationData.extraCount} more in list)` : ''}.
+                </p>
+              </div>
+
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  background: '#ffffff',
+                  border: '1.5px solid #93c5fd',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <span className="mono" style={{ fontSize: 15, fontWeight: 800, color: '#1d4ed8', wordBreak: 'break-all' }}>
+                  {celebrationData.key}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ flexShrink: 0 }}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(celebrationData.key);
+                    setCelebrationCopied(true);
+                  }}
+                >
+                  {celebrationCopied ? <Check size={14} /> : <Copy size={14} />}
+                  {celebrationCopied ? 'Copied!' : 'Copy Key'}
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCelebrationData(null)}>
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

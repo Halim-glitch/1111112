@@ -133,15 +133,15 @@ export function BranchDashboardView({
   }, [tierTab, tierSearch, masters, superSellers, sellers, memberMap]);
 
   const navItems: NavItem[] = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
-    { id: 'users', label: `${childPluralLabel} & Tiers`, icon: <Users size={16} /> },
-    { id: 'tree', label: 'Downline Tree', icon: <GitBranch size={16} /> },
-    { id: 'licenses', label: 'Licenses & Keys', icon: <KeyRound size={16} /> },
-    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} />, group: 'Overview' },
+    { id: 'performance', label: 'Branch Performance', icon: <BarChart3 size={16} />, group: 'Overview' },
+    { id: 'licenses', label: 'Key Generator & Licenses', icon: <KeyRound size={16} />, group: 'Keys & Media' },
+    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} />, group: 'Keys & Media' },
     ...(demoGenEnabled && (role === 'admin' || role === 'super_seller')
-      ? [{ id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} /> }]
+      ? [{ id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} />, group: 'Keys & Media' }]
       : []),
-    { id: 'performance', label: 'Branch Performance', icon: <BarChart3 size={16} /> },
+    { id: 'users', label: `${childPluralLabel} & Tiers`, icon: <Users size={16} />, group: 'Users & Hierarchy' },
+    { id: 'tree', label: 'Downline Tree', icon: <GitBranch size={16} />, group: 'Users & Hierarchy' },
   ];
 
   const handleToggleUser = async (member: MemberBreakdown) => {
@@ -171,6 +171,14 @@ export function BranchDashboardView({
         totalKeys: analytics?.licenses.total ?? 0,
         activeKeys: analytics?.licenses.active ?? 0,
         availableQuota,
+      }}
+      searchableRecords={{
+        licenses,
+        members,
+        onSelectMember: (m) => {
+          setActiveTab('users');
+          setTierSearch(formatUsername(m.email));
+        },
       }}
     >
       {error && (

@@ -74,6 +74,7 @@ export function OwnerBroadcastsPanel({
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [partitionTab, setPartitionTab] = useState<'all' | 'rates' | 'dues' | 'news' | 'rules'>('all');
 
   const loadPanel = useCallback(async () => {
     try {
@@ -316,12 +317,64 @@ export function OwnerBroadcastsPanel({
       {errorMsg && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10 }}>{errorMsg}</div>}
       {statusMsg && <div className="pill pill-ok" style={{ padding: '9px 14px', borderRadius: 10 }}>{statusMsg}</div>}
 
+      <div className="partition-tabs" role="tablist" aria-label="Rates, Dues & News Partitions">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={partitionTab === 'all'}
+          className={`btn btn-sm ${partitionTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setPartitionTab('all')}
+        >
+          All Partitions
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={partitionTab === 'rates'}
+          className={`btn btn-sm ${partitionTab === 'rates' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setPartitionTab('rates')}
+        >
+          <IndianRupee size={14} /> 1. Key Rates
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={partitionTab === 'dues'}
+          className={`btn btn-sm ${partitionTab === 'dues' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setPartitionTab('dues')}
+        >
+          <Bell size={14} /> 2. Due Reminders ({notifications.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={partitionTab === 'news'}
+          className={`btn btn-sm ${partitionTab === 'news' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setPartitionTab('news')}
+        >
+          <Megaphone size={14} /> 3. Desktop News
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={partitionTab === 'rules'}
+          className={`btn btn-sm ${partitionTab === 'rules' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setPartitionTab('rules')}
+        >
+          <Sliders size={14} /> 4. Rules, Offers &amp; Links
+        </button>
+      </div>
+
       {/* 1. Payment Rates Matrix */}
-      <section className="glass-card" style={{ padding: 18 }}>
-        <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <IndianRupee size={17} color="var(--cyan)" />
-          Role Payment Rates & Push Broadcast
-        </h2>
+      {(partitionTab === 'all' || partitionTab === 'rates') && (
+      <section className="glass-card partition-card partition-card--rates" style={{ padding: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <IndianRupee size={17} color="#4f46e5" />
+            Role Payment Rates & Push Broadcast
+          </h2>
+          <span className="pill pill-role-admin">PARTITION 1 • RATES</span>
+        </div>
         <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
           Set official rates for Admin, Master, Super Seller, and Seller accounts. Each user sees their own role rate automatically.
         </p>
@@ -480,10 +533,12 @@ export function OwnerBroadcastsPanel({
           </button>
         </form>
       </section>
+      )}
 
       {/* Demo Keys Master Switch + 30-Day Cap + Owner Channel Links */}
+      {(partitionTab === 'all' || partitionTab === 'rules') && (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
-        <section className="glass-card" style={{ padding: 18 }}>
+        <section className="glass-card partition-card partition-card--rules" style={{ padding: 18 }}>
           <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sliders size={17} color="var(--cyan)" />
             Demo Keys &amp; Downline Duration Cap
@@ -655,13 +710,18 @@ export function OwnerBroadcastsPanel({
           </form>
         </section>
       </div>
+      )}
 
       {/* 2. Payment Due Reminders & Alerts */}
-      <section className="glass-card" style={{ padding: 18 }}>
-        <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Bell size={17} color="var(--cyan)" />
-          Payment Due Reminders & Portal Alerts
-        </h2>
+      {(partitionTab === 'all' || partitionTab === 'dues') && (
+      <section className="glass-card partition-card partition-card--dues" style={{ padding: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Bell size={17} color="#d97706" />
+            Payment Due Reminders & Portal Alerts
+          </h2>
+          <span className="pill pill-role-owner">PARTITION 2 • DUES</span>
+        </div>
         <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
           Send urgent alerts or payment due notices to all roles, a specific role tier, or an individual user.
         </p>
@@ -802,13 +862,18 @@ export function OwnerBroadcastsPanel({
           </table>
         </div>
       </section>
+      )}
 
       {/* 3. Desktop Startup News Broadcast */}
-      <section className="glass-card" style={{ padding: 18 }}>
-        <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Megaphone size={17} color="var(--cyan)" />
-          Desktop App Startup News & Announcements
-        </h2>
+      {(partitionTab === 'all' || partitionTab === 'news') && (
+      <section className="glass-card partition-card partition-card--news" style={{ padding: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Megaphone size={17} color="#059669" />
+            Desktop App Startup News & Announcements
+          </h2>
+          <span className="pill pill-role-seller">PARTITION 3 • NEWS</span>
+        </div>
         <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
           Shown automatically on desktop license activation and startup before entering the workspace. Users cannot skip without acknowledging.
         </p>
@@ -840,6 +905,7 @@ export function OwnerBroadcastsPanel({
           </div>
         </form>
       </section>
+      )}
     </div>
   );
 }

@@ -121,6 +121,21 @@ export function LoginPage() {
       <div className="aurora-orb aurora-orb--1" />
       <div className="aurora-orb aurora-orb--2" />
       <div className="aurora-orb aurora-orb--3" />
+      <svg
+        className="login-wave-svg"
+        viewBox="0 0 1440 320"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          fill="rgba(79, 70, 229, 0.08)"
+          d="M0,192L60,176C120,160,240,128,360,138.7C480,149,600,203,720,213.3C840,224,960,192,1080,165.3C1200,139,1320,117,1380,106.7L1440,96L1440,320L1380,320C1320,320,1200,320,1080,320C960,320,840,320,720,320C600,320,480,320,360,320C240,320,120,320,60,320L0,320Z"
+        />
+        <path
+          fill="rgba(6, 182, 212, 0.07)"
+          d="M0,256L80,234.7C160,213,320,171,480,176C640,181,800,235,960,245.3C1120,256,1280,224,1360,208L1440,192L1440,320L1360,320C1280,320,1120,320,960,320C800,320,640,320,480,320C320,320,160,320,80,320L0,320Z"
+        />
+      </svg>
 
       <main
         className="glass-card glass-card-3d"

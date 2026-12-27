@@ -336,19 +336,19 @@ export function OwnerDashboard() {
   };
 
   const navItems: NavItem[] = [
-    { id: 'overview', label: 'Executive Overview', icon: <LayoutDashboard size={16} /> },
-    { id: 'tree', label: 'Hierarchy Tree', icon: <GitBranch size={16} /> },
-    { id: 'search', label: 'Global Search', icon: <Search size={16} /> },
-    { id: 'branches', label: 'Branch Management', icon: <Users size={16} /> },
-    { id: 'quotas', label: 'Quota Management', icon: <Sliders size={16} /> },
-    { id: 'licenses', label: 'License Management', icon: <KeyRound size={16} /> },
-    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
-    { id: 'card-designer', label: 'Success Card Designer', icon: <Palette size={16} /> },
-    { id: 'demo-images', label: 'Demo Images (Legacy)', icon: <Sparkles size={16} /> },
-    { id: 'broadcasts', label: 'Rates, Due & News', icon: <Bell size={16} /> },
-    { id: 'releases', label: 'Release Management', icon: <PackageCheck size={16} /> },
-    { id: 'audit', label: 'Audit Log', icon: <FileText size={16} /> },
-    { id: 'settings', label: 'System Settings', icon: <Settings size={16} /> },
+    { id: 'overview', label: 'Executive Overview', icon: <LayoutDashboard size={16} />, group: 'Overview' },
+    { id: 'search', label: 'Directory Search', icon: <Search size={16} />, group: 'Overview' },
+    { id: 'licenses', label: 'Key Generator & Licenses', icon: <KeyRound size={16} />, group: 'Keys & Media' },
+    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} />, group: 'Keys & Media' },
+    { id: 'card-designer', label: 'Success Card Designer', icon: <Palette size={16} />, group: 'Keys & Media' },
+    { id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} />, group: 'Keys & Media' },
+    { id: 'branches', label: 'Users & Hierarchy', icon: <Users size={16} />, group: 'Users & Quota' },
+    { id: 'tree', label: 'Hierarchy Tree', icon: <GitBranch size={16} />, group: 'Users & Quota' },
+    { id: 'quotas', label: 'Quota Management', icon: <Sliders size={16} />, group: 'Users & Quota' },
+    { id: 'broadcasts', label: 'Rates, Dues & News', icon: <Bell size={16} />, group: 'Rates, Dues & News' },
+    { id: 'settings', label: 'Settings & Key Format', icon: <Settings size={16} />, group: 'System & Logs' },
+    { id: 'releases', label: 'Releases & Downloads', icon: <PackageCheck size={16} />, group: 'System & Logs' },
+    { id: 'audit', label: 'Audit Log', icon: <FileText size={16} />, group: 'System & Logs' },
   ];
 
   return (
@@ -364,6 +364,20 @@ export function OwnerDashboard() {
         totalKeys: analytics?.licenses.total ?? 0,
         activeKeys: analytics?.licenses.active ?? 0,
         availableQuota: ownerAvailable,
+      }}
+      searchableRecords={{
+        licenses,
+        members,
+        onSelectMember: (m) => {
+          setActiveTab('branches');
+          if (m.role === 'admin') {
+            setInspectedAdminId(m.id);
+          } else {
+            setInspectedAdminId(null);
+            setDirectoryTab(m.role as OwnerDirectoryTab);
+            setDirectorySearch(formatUsername(m.email));
+          }
+        },
       }}
     >
       {error && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{error}</div>}

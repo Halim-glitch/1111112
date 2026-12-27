@@ -58,11 +58,11 @@ export function SellerDashboard() {
   const myBilling = analytics?.billing;
 
   const navItems: NavItem[] = [
-    { id: 'keys', label: 'Customers & Keys', icon: <KeyRound size={16} /> },
-    { id: 'wallet', label: 'Wallet & Dues', icon: <Wallet size={16} /> },
-    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} /> },
-    ...(demoGenEnabled ? [{ id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} /> }] : []),
-    { id: 'overview', label: 'Statistics', icon: <LayoutDashboard size={16} /> },
+    { id: 'overview', label: 'Statistics', icon: <LayoutDashboard size={16} />, group: 'Overview' },
+    { id: 'keys', label: 'Customers & Keys', icon: <KeyRound size={16} />, group: 'Keys & Media' },
+    { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} />, group: 'Keys & Media' },
+    ...(demoGenEnabled ? [{ id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} />, group: 'Keys & Media' }] : []),
+    { id: 'wallet', label: 'Wallet & Dues', icon: <Wallet size={16} />, group: 'Rates & Dues' },
   ];
 
   return (
@@ -79,6 +79,7 @@ export function SellerDashboard() {
         activeKeys: analytics?.licenses.active ?? 0,
         availableQuota,
       }}
+      searchableRecords={{ licenses }}
     >
       {error && (
         <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>
