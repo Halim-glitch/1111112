@@ -34,6 +34,7 @@ import {
   fetchAuditLogs,
   fetchKeyLogs,
   fetchOwnerAnalytics,
+  fetchPaymentSettlements,
   fetchQuotaLogs,
   fetchSystemSettings,
   ownerBulkUpdateUsers,
@@ -51,6 +52,7 @@ import {
   type LicenseKey,
   type MemberBreakdown,
   type OwnerAnalytics,
+  type PaymentSettlement,
   ROLE_LABEL_MAP,
 } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
@@ -86,6 +88,7 @@ export function OwnerDashboard() {
   const [keyLogs, setKeyLogs] = useState<KeyLog[]>([]);
   const [auditLogs, setAuditLogs] = useState<Awaited<ReturnType<typeof fetchAuditLogs>>>([]);
   const [quotaLogs, setQuotaLogs] = useState<Awaited<ReturnType<typeof fetchQuotaLogs>>>([]);
+  const [settlements, setSettlements] = useState<PaymentSettlement[]>([]);
   const [settings, setSettings] = useState<Array<{ key: string; value: unknown; description: string; updated_at: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -160,7 +163,7 @@ export function OwnerDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [ownerStats, licList, relList, kl, al, ql, cfg] = await Promise.all([
+      const [ownerStats, licList, relList, kl, al, ql, cfg, settleList] = await Promise.all([
         fetchOwnerAnalytics(),
         fetchAccessibleLicenses(),
         fetchAllReleases(),
@@ -168,6 +171,7 @@ export function OwnerDashboard() {
         fetchAuditLogs(),
         fetchQuotaLogs(),
         fetchSystemSettings(),
+        fetchPaymentSettlements().catch(() => [] as PaymentSettlement[]),
       ]);
       setAnalytics(ownerStats);
       setLicenses(licList);
@@ -176,6 +180,7 @@ export function OwnerDashboard() {
       setAuditLogs(al);
       setQuotaLogs(ql);
       setSettings(cfg);
+      setSettlements(settleList);
 
       const ownerRow = ownerStats.breakdown_by_user.find((u) => u.role === 'owner');
       if (ownerRow) setOwnerPoolInput(String(ownerRow.quota_limit));
@@ -211,25 +216,48 @@ export function OwnerDashboard() {
 
   const searchMatches = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
-    if (!q) return { users: [] as MemberBreakdown[], licenses: [] as LicenseKey[] };
+    if (!q) {
+      return {
+        users: [] as MemberBreakdown[],
+        licenses: [] as LicenseKey[],
+        invoices: [] as PaymentSettlement[],
+      };
+    }
+    const memberById = new Map(members.map((m) => [m.id, m]));
     return {
       users: members.filter(
         (m) =>
           m.email.toLowerCase().includes(q) ||
+          formatUsername(m.email).toLowerCase().includes(q) ||
           m.full_name.toLowerCase().includes(q) ||
           m.role.toLowerCase().includes(q) ||
           m.id.toLowerCase().includes(q),
       ),
-      licenses: licenses.filter(
-        (l) =>
+      licenses: licenses.filter((l) => {
+        const creator = l.created_by ? memberById.get(l.created_by) : undefined;
+        const assignee = l.assigned_to ? memberById.get(l.assigned_to) : undefined;
+        return (
           (l.key_name ?? '').toLowerCase().includes(q) ||
+          (l.full_key ?? '').toLowerCase().includes(q) ||
           l.key_prefix.toLowerCase().includes(q) ||
           (l.device_name ?? '').toLowerCase().includes(q) ||
+          (creator ? formatUsername(creator.email).toLowerCase().includes(q) : false) ||
+          (assignee ? formatUsername(assignee.email).toLowerCase().includes(q) : false) ||
           l.status.toLowerCase().includes(q) ||
-          l.id.toLowerCase().includes(q),
-      ),
+          l.id.toLowerCase().includes(q)
+        );
+      }),
+      invoices: settlements.filter((s) => {
+        const u = memberById.get(s.user_id);
+        return (
+          String(s.id).toLowerCase().includes(q) ||
+          `inv-${s.id}`.includes(q) ||
+          (s.notes ?? '').toLowerCase().includes(q) ||
+          (u ? formatUsername(u.email).toLowerCase().includes(q) || u.full_name.toLowerCase().includes(q) : false)
+        );
+      }),
     };
-  }, [globalSearch, members, licenses]);
+  }, [globalSearch, members, licenses, settlements]);
 
   const handleAdjustOwnerPool = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -358,6 +386,7 @@ export function OwnerDashboard() {
     { id: 'quotas', label: 'Quota Management', icon: <Sliders size={16} />, group: 'Users & Quota' },
     { id: 'rates', label: 'Rates', icon: <IndianRupee size={16} />, group: 'Rates, Dues & Offers' },
     { id: 'dues', label: 'Dues & Reminders', icon: <Bell size={16} />, group: 'Rates, Dues & Offers' },
+    { id: 'invoices', label: 'Invoices & Due Ledger', icon: <Wallet size={16} />, group: 'Rates, Dues & Offers' },
     { id: 'news', label: 'News / Notices', icon: <Megaphone size={16} />, group: 'Rates, Dues & Offers' },
     { id: 'offers', label: 'Offers', icon: <Gift size={16} />, group: 'Rates, Dues & Offers' },
     { id: 'telegram', label: 'Telegram & Links', icon: <Link2 size={16} />, group: 'Rates, Dues & Offers' },
@@ -539,39 +568,85 @@ export function OwnerDashboard() {
       {activeTab === 'search' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <section className="glass-card" style={{ padding: 18 }}>
-            <h2 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700 }}>Global Search (Users & Licenses)</h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Direct Search (Users, Licenses, Hierarchy &amp; Invoices)</h2>
+                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  Search across {members.length} hierarchy user(s), {licenses.length} license key(s), and {settlements.length} invoice(s).
+                </p>
+              </div>
+              {globalSearch.trim() && (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGlobalSearch('')}>
+                  Clear Search
+                </button>
+              )}
+            </div>
             <input
               className="input-field"
-              placeholder="Search by user email, name, role, license prefix, device name, or UUID…"
+              placeholder="Search by username, full name, role, full key, prefix, device, invoice ID, or UUID…"
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
             />
           </section>
 
-          {globalSearch.trim() && (
+          {loading ? (
+            <section className="glass-card" style={{ padding: 24, color: 'var(--text-secondary)' }}>
+              Loading searchable directory &amp; ledger records…
+            </section>
+          ) : !globalSearch.trim() ? (
+            <section className="glass-card" style={{ padding: 24, textAlign: 'center', color: 'var(--text-secondary)' }}>
+              Enter a username, role, license key/prefix, device name, or invoice reference ID above to inspect matching records.
+            </section>
+          ) : searchMatches.users.length === 0 && searchMatches.licenses.length === 0 && searchMatches.invoices.length === 0 ? (
+            <section className="glass-card" style={{ padding: 24, textAlign: 'center', color: 'var(--text-secondary)' }}>
+              No matching users, license keys, or invoices found for &ldquo;{globalSearch.trim()}&rdquo;.
+            </section>
+          ) : (
             <>
               <section className="glass-card" style={{ padding: 18 }}>
                 <h3 style={{ margin: '0 0 10px', fontSize: 14.5 }}>Matching Users ({searchMatches.users.length})</h3>
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
-                      <tr><th>Username</th><th>Name</th><th>Role</th><th>Quota</th><th>Status</th></tr>
+                      <tr><th>Username</th><th>Name</th><th>Role</th><th>Quota</th><th>Status</th><th>Action</th></tr>
                     </thead>
                     <tbody>
-                      {searchMatches.users.map((u) => (
-                        <tr key={u.id}>
-                          <td>{formatUsername(u.email)}</td>
-                          <td>{u.full_name}</td>
-                          <td><span className="pill pill-cyan">{ROLE_LABEL_MAP[u.role]}</span></td>
-                          <td>{u.available_quota} / {u.quota_limit}</td>
-                          <td>
-                            <span className={`pill ${u.is_active ? 'pill-ok' : 'pill-danger'}`}>{u.is_active ? 'Active' : 'Blocked'}</span>
-                            {!u.is_active && u.blocked_reason && (
-                              <div style={{ fontSize: 11, color: '#fca5a5', marginTop: 4 }}>{u.blocked_reason}</div>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                      {searchMatches.users.length === 0 ? (
+                        <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 14 }}>No matching users.</td></tr>
+                      ) : (
+                        searchMatches.users.map((u) => (
+                          <tr key={u.id}>
+                            <td>@{formatUsername(u.email)}</td>
+                            <td>{u.full_name}</td>
+                            <td><span className={`pill pill-role-${u.role}`}>{ROLE_LABEL_MAP[u.role]}</span></td>
+                            <td>{u.available_quota} / {u.quota_limit}</td>
+                            <td>
+                              <span className={`pill ${u.is_active ? 'pill-ok' : 'pill-danger'}`}>{u.is_active ? 'Active' : 'Blocked'}</span>
+                              {!u.is_active && u.blocked_reason && (
+                                <div style={{ fontSize: 11, color: '#dc2626', marginTop: 4 }}>{u.blocked_reason}</div>
+                              )}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  setActiveTab('branches');
+                                  if (u.role === 'admin') {
+                                    setInspectedAdminId(u.id);
+                                  } else {
+                                    setInspectedAdminId(null);
+                                    if (u.role !== 'owner') setDirectoryTab(u.role);
+                                    setDirectorySearch(formatUsername(u.email));
+                                  }
+                                }}
+                              >
+                                Inspect
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -582,18 +657,53 @@ export function OwnerDashboard() {
                 <div className="table-wrap">
                   <table className="data-table">
                     <thead>
-                      <tr><th>Prefix</th><th>Status</th><th>Device</th><th>Duration</th><th>Expires</th></tr>
+                      <tr><th>Key / Prefix</th><th>Name</th><th>Status</th><th>Device</th><th>Duration</th><th>Action</th></tr>
                     </thead>
                     <tbody>
-                      {searchMatches.licenses.map((l) => (
-                        <tr key={l.id}>
-                          <td className="mono">{l.key_prefix}</td>
-                          <td><span className={`pill pill-${l.status}`}>{l.status}</span></td>
-                          <td>{l.device_name || '—'}</td>
-                          <td>{l.duration_days}d</td>
-                          <td>{l.expires_at ? new Date(l.expires_at).toLocaleDateString() : 'On activation'}</td>
-                        </tr>
-                      ))}
+                      {searchMatches.licenses.length === 0 ? (
+                        <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 14 }}>No matching licenses.</td></tr>
+                      ) : (
+                        searchMatches.licenses.map((l) => (
+                          <tr key={l.id}>
+                            <td className="mono">{l.full_key || l.key_prefix}</td>
+                            <td>{l.key_name || '—'}</td>
+                            <td><span className={`pill pill-${l.status}`}>{l.status}</span></td>
+                            <td>{l.device_name || '—'}</td>
+                            <td>{l.duration_days}d</td>
+                            <td>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('licenses')}>
+                                Open Licenses
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="glass-card" style={{ padding: 18 }}>
+                <h3 style={{ margin: '0 0 10px', fontSize: 14.5 }}>Matching Invoices ({searchMatches.invoices.length})</h3>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>Invoice Ref</th><th>Amount Paid</th><th>Keys Credited</th><th>Notes</th><th>Date</th></tr>
+                    </thead>
+                    <tbody>
+                      {searchMatches.invoices.length === 0 ? (
+                        <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 14 }}>No matching invoices.</td></tr>
+                      ) : (
+                        searchMatches.invoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="mono">INV-{String(inv.id).padStart(4, '0')}</td>
+                            <td style={{ fontWeight: 700, color: '#059669' }}>₹{Number(inv.amount_paid || 0).toLocaleString()}</td>
+                            <td>+{inv.keys_credited}</td>
+                            <td>{inv.notes || '—'}</td>
+                            <td style={{ fontSize: 12 }}>{new Date(inv.created_at).toLocaleString()}</td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1073,6 +1183,103 @@ export function OwnerDashboard() {
       {activeTab === 'dues' && (
         <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="dues" lockedPartition />
       )}
+      {activeTab === 'invoices' && (() => {
+        const memberMap = new Map(members.map((m) => [m.id, m]));
+        const dueMembers = members.filter((m) => m.role !== 'owner');
+        const totalPaid = settlements.reduce((acc, s) => acc + Number(s.amount_paid || 0), 0);
+        const totalPendingDue = dueMembers.reduce((acc, m) => acc + Math.max(0, Number(m.billing?.due_amount || 0)), 0);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="stat-grid">
+              <div className="stat-tile">
+                <div className="stat-label">Total Paid (Invoices)</div>
+                <div className="stat-value" style={{ color: '#059669' }}>₹{totalPaid.toLocaleString()}</div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Pending Dues Across Hierarchy</div>
+                <div className="stat-value" style={{ color: totalPendingDue > 0 ? '#d97706' : '#059669' }}>
+                  ₹{totalPendingDue.toLocaleString()}
+                </div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Recorded Invoices</div>
+                <div className="stat-value">{settlements.length}</div>
+              </div>
+            </div>
+
+            <section className="glass-card partition-card partition-card--dues" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Pending Dues Ledger</h2>
+                <span className="pill pill-role-owner">DUE BALANCES</span>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>Account</th><th>Role</th><th>Wallet Balance</th><th>Key Rate</th><th>Pending Due</th><th>Action</th></tr>
+                  </thead>
+                  <tbody>
+                    {dueMembers.length === 0 ? (
+                      <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No downline accounts.</td></tr>
+                    ) : (
+                      dueMembers.map((m) => (
+                        <tr key={m.id}>
+                          <td><strong>@{formatUsername(m.email)}</strong> <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>({m.full_name})</span></td>
+                          <td><span className={`pill pill-role-${m.role}`}>{ROLE_LABEL_MAP[m.role]}</span></td>
+                          <td>₹{Number(m.billing?.wallet_credit_remaining ?? m.initial_balance ?? 0).toLocaleString()}</td>
+                          <td>{m.billing?.rate_per_key != null ? `₹${Number(m.billing.rate_per_key)}` : '—'}</td>
+                          <td style={{ fontWeight: 800, color: Number(m.billing?.due_amount || 0) > 0 ? '#d97706' : '#059669' }}>
+                            ₹{Number(m.billing?.due_amount || 0).toLocaleString()}
+                          </td>
+                          <td>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => setBillingTarget(m)}>
+                              <Wallet size={12} /> Settle / Mark Paid
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="glass-card partition-card partition-card--rates" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Payment Invoices History</h2>
+                <span className="pill pill-ok">PAID RECEIPTS</span>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>Invoice Ref</th><th>Account</th><th>Role</th><th>Amount Paid</th><th>Keys Credited</th><th>Notes</th><th>Date</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {settlements.length === 0 ? (
+                      <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No payment invoices recorded yet.</td></tr>
+                    ) : (
+                      settlements.map((s) => {
+                        const target = memberMap.get(s.user_id);
+                        return (
+                          <tr key={s.id}>
+                            <td className="mono" style={{ fontWeight: 700 }}>INV-{String(s.id).padStart(4, '0')}</td>
+                            <td>{target ? `@${formatUsername(target.email)}` : s.user_id.slice(0, 10)}</td>
+                            <td>{target ? <span className={`pill pill-role-${target.role}`}>{ROLE_LABEL_MAP[target.role]}</span> : '—'}</td>
+                            <td style={{ fontWeight: 800, color: '#059669' }}>₹{Number(s.amount_paid || 0).toLocaleString()}</td>
+                            <td>+{s.keys_credited}</td>
+                            <td>{s.notes || '—'}</td>
+                            <td style={{ fontSize: 12 }}>{new Date(s.created_at).toLocaleString()}</td>
+                            <td><span className="pill pill-ok">PAID</span></td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
       {activeTab === 'news' && (
         <OwnerBroadcastsPanel members={members} initialNews={desktopNewsObj} onChanged={loadData} initialPartition="news" lockedPartition />
       )}

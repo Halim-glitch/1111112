@@ -112,9 +112,30 @@
     }, DURATION_MS);
   }
 
+  function wireActivateCheckAnimation() {
+    const btn = document.getElementById('btnActivate');
+    if (!btn || btn.dataset.checkAnimWired === '1') return;
+    btn.dataset.checkAnimWired = '1';
+    btn.addEventListener('click', () => {
+      const statusEl = document.getElementById('status');
+      if (statusEl) {
+        statusEl.textContent = 'Checking license & hardware binding…';
+        statusEl.classList.remove('is-err');
+      }
+      btn.style.opacity = '0.82';
+      window.setTimeout(() => {
+        btn.style.opacity = '';
+      }, 1500);
+    });
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountSequenceOverlay);
+    document.addEventListener('DOMContentLoaded', () => {
+      mountSequenceOverlay();
+      wireActivateCheckAnimation();
+    });
   } else {
     mountSequenceOverlay();
+    wireActivateCheckAnimation();
   }
 })();

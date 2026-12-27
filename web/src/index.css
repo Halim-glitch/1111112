@@ -712,6 +712,12 @@ select.input-field {
     height: 100vh;
     overflow-y: auto;
   }
+  .sticky-secondary-panel {
+    position: sticky;
+    top: 18px;
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+  }
 }
 
 @media (max-width: 920px) {
@@ -847,6 +853,12 @@ select.input-field {
     position: sticky;
     top: 0;
     height: 100vh;
+    overflow-y: auto;
+  }
+  .sticky-secondary-panel {
+    position: sticky;
+    top: 18px;
+    max-height: calc(100vh - 36px);
     overflow-y: auto;
   }
 }
