@@ -2407,16 +2407,35 @@ body.view-modal .modal-panel .accounts-stats > span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
   flex-shrink: 0;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4));
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.tb-btn:hover .tb-tile-icon {
+  transform: scale(1.08);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.34);
 }
 
 .tb-tile-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
   display: block;
+}
+
+.tb-tile-icon svg [fill="#ffffff"],
+.tb-tile-icon svg [fill="#fff"] {
+  fill: #1e293b;
+}
+
+.tb-tile-icon svg [stroke="#ffffff"],
+.tb-tile-icon svg [stroke="#fff"] {
+  stroke: #1e293b;
 }
 
 .tb-btn .label {

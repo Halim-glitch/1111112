@@ -703,6 +703,9 @@ select.input-field {
 }
 
 @media (min-width: 921px) {
+  .dash-layout {
+    align-items: start;
+  }
   .dash-sidebar {
     position: sticky;
     top: 0;
@@ -837,6 +840,9 @@ select.input-field {
 }
 
 @media (min-width: 921px) {
+  .dash-layout {
+    align-items: start;
+  }
   .dash-sidebar {
     position: sticky;
     top: 0;

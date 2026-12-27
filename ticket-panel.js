@@ -130,6 +130,13 @@ const SUCCESS_THEME_IDS = [
 let successThemeSeqIdx = 0;
 let lastSavedPdfPath = '';
 
+function isVideoModeEnabled() {
+  try {
+    if (window.localStorage.getItem('tatkal_video_mode_v1') === '1') return true;
+  } catch (_) {}
+  return String(ctx?.uiState?.videoModeEnabled ?? '') === '1';
+}
+
 function getActiveSuccessThemePool() {
   try {
     const raw = window.localStorage.getItem('tatkal_success_theme_pool_v1');
@@ -153,6 +160,10 @@ function pickSuccessTheme(mode = 'sequential', fixedId = 'electric-blue') {
   const theme = pool[successThemeSeqIdx % pool.length];
   successThemeSeqIdx += 1;
   return theme;
+}
+
+if (typeof document !== 'undefined' && document.body && !document.body.dataset.panelTheme) {
+  document.body.dataset.panelTheme = pickSuccessTheme('sequential', 'electric-blue');
 }
 
 function setDocumentBar(state, payload = {}) {
@@ -200,11 +211,11 @@ function markSuccessUi() {
   running = false;
   document.body.classList.remove('is-running');
   if (!document.body.classList.contains('is-success')) {
-    document.body.dataset.successTheme = pickSuccessTheme('sequential', 'electric-blue');
+    document.body.dataset.successTheme = document.body.dataset.panelTheme || pickSuccessTheme('sequential', 'electric-blue');
     document.body.classList.add('is-success');
   }
-  // Auto-hide full User ID immediately on confirmed success (never leave in DOM/title/aria-label)
-  hideUserIdOnSuccess('✕ ID hidden');
+  // Auto-hide full User ID immediately on confirmed success (XXX in Video Mode, else standard mask)
+  hideUserIdOnSuccess(isVideoModeEnabled() ? 'XXX' : '✕ ID hidden');
 }
 
 function clearSuccessUi() {
@@ -357,7 +368,7 @@ function hideUserIdOnSuccess(label = '✕ ID hidden') {
 }
 
 function maskCredIdLabel() {
-  hideUserIdOnSuccess('✕ ID hidden');
+  hideUserIdOnSuccess(isVideoModeEnabled() ? 'XXX' : '✕ ID hidden');
 }
 
 function restoreCredIdLabel() {
@@ -710,6 +721,9 @@ async function launch(engineKey) {
   if (!credId || !payId) {
     setPanelStatus('SELECT ID + BANK');
     return;
+  }
+  if (isVideoModeEnabled()) {
+    hideUserIdOnSuccess('XXXXXX');
   }
   const method = getPanelMethod();
   const engineMap = {

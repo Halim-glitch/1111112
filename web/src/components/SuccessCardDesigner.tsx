@@ -179,10 +179,10 @@ export function SuccessCardDesigner() {
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Palette size={16} color="var(--cyan)" /> Success Card Designer — 10 Themes
+              <Palette size={16} color="var(--cyan)" /> Success Card &amp; Ticket Panel Designer — 10 Themes
             </h2>
             <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-              Click any theme to preview, toggle up to 10 templates in rotation ({activePool.length}/10 active), and customize card layout.
+              Click any theme to preview, toggle up to 10 templates in rotation ({activePool.length}/10 active across Ticket Panel &amp; Success Card), and customize card layout.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

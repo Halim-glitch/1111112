@@ -1751,14 +1751,42 @@ function startClock() {
 }
 
 async function loadManualLoginSetting() {
-  if (!window.ocean?.getUiState) return;
   try {
-    const ui = await window.ocean.getUiState();
-    const el = document.getElementById('optManualLogin');
-    if (el) el.checked = String(ui.manualLoginEnabled ?? '0') === '1';
+    const vEl = document.getElementById('optVideoMode');
+    if (vEl) {
+      let enabled = window.localStorage.getItem('tatkal_video_mode_v1') === '1';
+      if (window.ocean?.getUiState) {
+        const ui = await window.ocean.getUiState();
+        if (ui.videoModeEnabled !== undefined) {
+          enabled = String(ui.videoModeEnabled) === '1';
+          window.localStorage.setItem('tatkal_video_mode_v1', enabled ? '1' : '0');
+        }
+        const el = document.getElementById('optManualLogin');
+        if (el) el.checked = String(ui.manualLoginEnabled ?? '0') === '1';
+      }
+      vEl.checked = enabled;
+    } else if (window.ocean?.getUiState) {
+      const ui = await window.ocean.getUiState();
+      const el = document.getElementById('optManualLogin');
+      if (el) el.checked = String(ui.manualLoginEnabled ?? '0') === '1';
+    }
   } catch (e) {
-    console.warn('[Ocean] Manual login load failed', e);
+    console.warn('[Ocean] Manual/Video settings load failed', e);
   }
+}
+
+async function saveVideoModeSetting(enabled) {
+  try {
+    window.localStorage.setItem('tatkal_video_mode_v1', enabled ? '1' : '0');
+  } catch (_) {}
+  if (window.ocean?.setUiState) {
+    await window.ocean.setUiState({ videoModeEnabled: enabled ? '1' : '0' }).catch(() => {});
+  }
+  toast(
+    enabled
+      ? 'Video Mode ON — IDs mask to XXXXXX on launch and XXX on success'
+      : 'Video Mode OFF — normal IRCTC ID display restored'
+  );
 }
 
 async function saveManualLogin(enabled) {
@@ -2413,6 +2441,9 @@ document.addEventListener('DOMContentLoaded', () => {
   on('saveTrueCaptchaBtn', 'click', saveTrueCaptcha);
   on('optManualLogin', 'change', async (e) => {
     await saveManualLogin(Boolean(e.target.checked));
+  });
+  on('optVideoMode', 'change', async (e) => {
+    await saveVideoModeSetting(Boolean(e.target.checked));
   });
   on('saveProxyBtn', 'click', saveProxy);
   on('proxySelectAll', 'change', (e) => {
