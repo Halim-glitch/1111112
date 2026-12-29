@@ -599,16 +599,27 @@ function applyInit(data) {
     payments,
     'id',
     (p) => {
-      const method = String(p.paymentMethod || 'PAY').trim();
-      const extra = String(p.vpa || '').trim();
-      // Only show UPI/VPA when present and different from method (avoid "IRCUPIQR · IRCUPIQR")
+      const method = String(p.paymentMethod || p.name || 'PAY').trim();
+      const label =
+        p.name && String(p.name).trim().toUpperCase() !== method.toUpperCase()
+          ? `${String(p.name).trim()} (${method})`
+          : method;
+      const extra = String(p.vpa || p.upiId || p.mobile || '').trim();
       if (extra && extra.toUpperCase() !== method.toUpperCase()) {
-        return `${method} · ${extra.slice(0, 14)}`;
+        return `${label} · ${extra.slice(0, 22)}`;
       }
-      return method;
+      return label;
     },
     payId
   );
+  if (paySel) {
+    const syncPayTitle = () => {
+      const opt = paySel.options[paySel.selectedIndex];
+      paySel.title = opt ? opt.textContent : 'Payment / UPI ID / PhonePe';
+    };
+    syncPayTitle();
+    paySel.onchange = syncPayTitle;
+  }
 
   fillIpSelect(data.proxies || [], j, true);
   setPanelMethod(j.options?.panelMethod || 'api');
