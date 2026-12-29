@@ -69,6 +69,7 @@ import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 import { DemoSuccessGenerator } from '../components/DemoSuccessGenerator';
 import { SuccessCardDesigner } from '../components/SuccessCardDesigner';
+import { TicketPanelDesigner } from '../components/TicketPanelDesigner';
 import { OwnerBroadcastsPanel } from '../components/OwnerBroadcastsPanel';
 import { BlockUserModal } from '../components/BlockUserModal';
 import { BillingSettlementModal } from '../components/BillingSettlementModal';
@@ -380,6 +381,7 @@ export function OwnerDashboard() {
     { id: 'licenses', label: 'Key Generator & Licenses', icon: <KeyRound size={16} />, group: 'Keys & Media' },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} />, group: 'Keys & Media' },
     { id: 'card-designer', label: 'Success Card Designer', icon: <Palette size={16} />, group: 'Keys & Media' },
+    { id: 'panel-designer', label: 'Ticket Panel Designer', icon: <Palette size={16} />, group: 'Keys & Media' },
     { id: 'demo-images', label: 'Demo Images', icon: <Sparkles size={16} />, group: 'Keys & Media' },
     { id: 'branches', label: 'Users & Hierarchy', icon: <Users size={16} />, group: 'Users & Quota' },
     { id: 'tree', label: 'Hierarchy Tree', icon: <GitBranch size={16} />, group: 'Users & Quota' },
@@ -1172,6 +1174,7 @@ export function OwnerDashboard() {
       )}
 
       {activeTab === 'card-designer' && <SuccessCardDesigner />}
+      {activeTab === 'panel-designer' && <TicketPanelDesigner />}
 
       {activeTab === 'demo-images' && (
         <DemoSuccessGenerator role="owner" />

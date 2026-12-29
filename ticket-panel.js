@@ -151,8 +151,22 @@ function getActiveSuccessThemePool() {
   return SUCCESS_THEME_IDS;
 }
 
-function pickSuccessTheme(mode = 'sequential', fixedId = 'electric-blue') {
-  const pool = getActiveSuccessThemePool();
+function getActiveTicketPanelThemePool() {
+  try {
+    const raw = window.localStorage.getItem('tatkal_ticket_panel_theme_pool_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((id) => SUCCESS_THEME_IDS.includes(id)).slice(0, 10);
+        if (valid.length > 0) return valid;
+      }
+    }
+  } catch (_) {}
+  return getActiveSuccessThemePool();
+}
+
+function pickSuccessTheme(mode = 'sequential', fixedId = 'electric-blue', poolOverride = null) {
+  const pool = Array.isArray(poolOverride) && poolOverride.length > 0 ? poolOverride : getActiveSuccessThemePool();
   if (mode === 'fixed' && SUCCESS_THEME_IDS.includes(fixedId)) return fixedId;
   if (mode === 'random') {
     return pool[Math.floor(Math.random() * pool.length)];
@@ -163,7 +177,7 @@ function pickSuccessTheme(mode = 'sequential', fixedId = 'electric-blue') {
 }
 
 if (typeof document !== 'undefined' && document.body && !document.body.dataset.panelTheme) {
-  document.body.dataset.panelTheme = pickSuccessTheme('sequential', 'electric-blue');
+  document.body.dataset.panelTheme = pickSuccessTheme('sequential', 'electric-blue', getActiveTicketPanelThemePool());
 }
 
 function setDocumentBar(state, payload = {}) {
@@ -211,7 +225,7 @@ function markSuccessUi() {
   running = false;
   document.body.classList.remove('is-running');
   if (!document.body.classList.contains('is-success')) {
-    document.body.dataset.successTheme = document.body.dataset.panelTheme || pickSuccessTheme('sequential', 'electric-blue');
+    document.body.dataset.successTheme = pickSuccessTheme('sequential', 'electric-blue', getActiveSuccessThemePool());
     document.body.classList.add('is-success');
   }
   // Auto-hide full User ID immediately on confirmed success (XXX in Video Mode, else standard mask)
