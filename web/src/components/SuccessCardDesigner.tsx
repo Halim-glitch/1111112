@@ -49,7 +49,7 @@ export function SuccessCardDesigner() {
   const [savedSettings, setSavedSettings] = useState<SuccessCardSettings>(DEFAULT_SUCCESS_CARD_SETTINGS);
   const [draft, setDraft] = useState<SuccessCardSettings>(DEFAULT_SUCCESS_CARD_SETTINGS);
   const [selectedTheme, setSelectedTheme] = useState<SuccessCardThemeId>('electric-blue');
-  const [seqIndex, setSeqIndex] = useState(0);
+  const [themeDeck, setThemeDeck] = useState<SuccessCardThemeId[]>([]);
   const [showAllThemes, setShowAllThemes] = useState(false);
 
   const [demoForm, setDemoForm] = useState<DemoFormState>(DEFAULT_DEMO_FORM);
@@ -149,13 +149,25 @@ export function SuccessCardDesigner() {
   };
 
   const handleTestSuccessCard = () => {
-    let nextTheme: SuccessCardThemeId = draft.fixedThemeId;
-    if (draft.themeMode === 'sequential') {
-      nextTheme = activePool[seqIndex % activePool.length];
-      setSeqIndex((prev) => (prev + 1) % activePool.length);
-    } else if (draft.themeMode === 'random') {
-      nextTheme = activePool[Math.floor(Math.random() * activePool.length)];
+    const pool = activePool.length > 0 ? activePool : SUCCESS_THEME_PRESETS.map((t) => t.id);
+    if (pool.length === 1) {
+      setTestToastTheme(pool[0]);
+      setTestToastVisible(true);
+      return;
     }
+    let deck = themeDeck.filter((id) => pool.includes(id));
+    if (deck.length === 0) {
+      deck = [...pool];
+      for (let i = deck.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      if (deck.length > 1 && deck[0] === testToastTheme) {
+        [deck[0], deck[1]] = [deck[1], deck[0]];
+      }
+    }
+    const nextTheme = deck.shift()!;
+    setThemeDeck(deck);
     setTestToastTheme(nextTheme);
     setTestToastVisible(true);
   };

@@ -62,7 +62,7 @@ export function TicketPanelDesigner() {
   const [fixedThemeId, setFixedThemeId] = useState<SuccessCardThemeId>('electric-blue');
   const [selectedThemeIds, setSelectedThemeIds] = useState<SuccessCardThemeId[]>(loadLocalPool);
   const [previewThemeId, setPreviewThemeId] = useState<SuccessCardThemeId>('electric-blue');
-  const [seqIndex, setSeqIndex] = useState(0);
+  const [themeDeck, setThemeDeck] = useState<SuccessCardThemeId[]>([]);
   const [showAllThemes, setShowAllThemes] = useState(true);
   const [auditTrail, setAuditTrail] = useState<TicketPanelAuditEntry[]>(loadLocalAudit);
   const [loading, setLoading] = useState(true);
@@ -124,13 +124,23 @@ export function TicketPanelDesigner() {
 
   const handleTestNext = () => {
     const pool = selectedThemeIds.length > 0 ? selectedThemeIds : ALL_THEME_IDS;
-    let next: SuccessCardThemeId = fixedThemeId;
-    if (rotationMode === 'sequential') {
-      next = pool[seqIndex % pool.length];
-      setSeqIndex((p) => (p + 1) % pool.length);
-    } else if (rotationMode === 'random') {
-      next = pool[Math.floor(Math.random() * pool.length)];
+    if (pool.length === 1) {
+      setPreviewThemeId(pool[0]);
+      return;
     }
+    let deck = themeDeck.filter((id) => pool.includes(id));
+    if (deck.length === 0) {
+      deck = [...pool];
+      for (let i = deck.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      if (deck.length > 1 && deck[0] === previewThemeId) {
+        [deck[0], deck[1]] = [deck[1], deck[0]];
+      }
+    }
+    const next = deck.shift()!;
+    setThemeDeck(deck);
     setPreviewThemeId(next);
   };
 

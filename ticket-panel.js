@@ -165,19 +165,54 @@ function getActiveTicketPanelThemePool() {
   return getActiveSuccessThemePool();
 }
 
-function pickSuccessTheme(mode = 'sequential', fixedId = 'electric-blue', poolOverride = null) {
-  const pool = Array.isArray(poolOverride) && poolOverride.length > 0 ? poolOverride : getActiveSuccessThemePool();
-  if (mode === 'fixed' && SUCCESS_THEME_IDS.includes(fixedId)) return fixedId;
-  if (mode === 'random') {
-    return pool[Math.floor(Math.random() * pool.length)];
+function shuffleThemeArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  const theme = pool[successThemeSeqIdx % pool.length];
-  successThemeSeqIdx += 1;
-  return theme;
+  return copy;
+}
+
+function pickSuccessTheme(_mode = 'random', _fixedId = 'electric-blue', poolOverride = null) {
+  const rawPool = Array.isArray(poolOverride) && poolOverride.length > 0 ? poolOverride : getActiveSuccessThemePool();
+  const pool = rawPool.filter((id) => SUCCESS_THEME_IDS.includes(id));
+  const activePool = pool.length > 0 ? pool : SUCCESS_THEME_IDS;
+  if (activePool.length === 1) return activePool[0];
+
+  let lastTheme = '';
+  let deck = [];
+  try {
+    lastTheme = window.localStorage.getItem('tatkal_last_theme_v1') || '';
+    const savedDeck = JSON.parse(window.localStorage.getItem('tatkal_theme_deck_v1') || '[]');
+    if (Array.isArray(savedDeck)) {
+      deck = savedDeck.filter((id) => activePool.includes(id));
+    }
+  } catch (_) {}
+
+  if (deck.length === 0) {
+    deck = shuffleThemeArray(activePool);
+    if (deck.length > 1 && deck[0] === lastTheme) {
+      [deck[0], deck[1]] = [deck[1], deck[0]];
+    }
+  }
+
+  let chosen = deck.shift();
+  if (chosen === lastTheme && deck.length > 0) {
+    const swap = deck.shift();
+    deck.push(chosen);
+    chosen = swap;
+  }
+
+  try {
+    window.localStorage.setItem('tatkal_theme_deck_v1', JSON.stringify(deck));
+    window.localStorage.setItem('tatkal_last_theme_v1', chosen);
+  } catch (_) {}
+  return chosen;
 }
 
 if (typeof document !== 'undefined' && document.body && !document.body.dataset.panelTheme) {
-  document.body.dataset.panelTheme = pickSuccessTheme('sequential', 'electric-blue', getActiveTicketPanelThemePool());
+  document.body.dataset.panelTheme = pickSuccessTheme('random', 'electric-blue', getActiveTicketPanelThemePool());
 }
 
 function setDocumentBar(state, payload = {}) {
@@ -561,16 +596,8 @@ function applyInit(data) {
     }
   } catch (_) {}
   if (document.body && !document.body.dataset.panelThemeSynced) {
-    const ptCfg = data?.panelThemeConfig;
     const pool = getActiveTicketPanelThemePool();
-    const pairIdx = Math.max(0, (Number(data?.pairIndex) || 1) - 1);
-    const chosen =
-      ptCfg?.rotationMode === 'fixed' && SUCCESS_THEME_IDS.includes(ptCfg.fixedThemeId)
-        ? ptCfg.fixedThemeId
-        : ptCfg?.rotationMode === 'random'
-          ? pool[Math.floor(Math.random() * pool.length)]
-          : pool[pairIdx % pool.length];
-    document.body.dataset.panelTheme = chosen || pickSuccessTheme('sequential', 'electric-blue', pool);
+    document.body.dataset.panelTheme = pickSuccessTheme('random', 'electric-blue', pool);
     document.body.dataset.panelThemeSynced = '1';
   }
   const j = data.journey || {};
