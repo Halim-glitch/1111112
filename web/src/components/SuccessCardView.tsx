@@ -115,8 +115,9 @@ export const SUCCESS_THEME_PRESETS: SuccessThemePreset[] = [
 ];
 
 export const DEFAULT_SUCCESS_CARD_SETTINGS: SuccessCardSettings = {
-  themeMode: 'sequential',
-  fixedThemeId: 'electric-blue',
+  themeMode: 'fixed',
+  fixedThemeId: 'rose-pink',
+  selectedThemeIds: ['rose-pink'],
   cardWidth: 340,
   padding: 7,
   fontSize: 12,
@@ -451,16 +452,18 @@ export function SuccessCardView({ data, themeId, settings, onClose }: SuccessCar
           )}
         </div>
 
-        {/* 3. White Route Summary Row */}
+        {/* 3. Accent-Filled Route Summary Row (Train Details + Train Number Chip) */}
         {settings.showRouteRow && routeSummary && (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'space-between',
               gap: 7,
               padding: '5px 9px',
               borderRadius: Math.max(7, settings.borderRadius - 5),
-              background: '#ffffff',
+              background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+              border: '1px solid #93c5fd',
               color: '#0f172a',
               fontWeight: 800,
               whiteSpace: 'nowrap',
@@ -468,21 +471,38 @@ export function SuccessCardView({ data, themeId, settings, onClose }: SuccessCar
               textOverflow: 'ellipsis',
             }}
           >
-            <TrainIcon color="#1d4ed8" size={14} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{routeSummary}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
+              <TrainIcon color="#1d4ed8" size={14} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {data.routeCode} {data.travelClass || ''}{data.quota ? `:${data.quota}` : ''} {data.journeyDate || ''}
+              </span>
+            </span>
+            {data.trainNo && (
+              <span
+                style={{
+                  background: '#1d4ed8',
+                  color: '#ffffff',
+                  borderRadius: 6,
+                  padding: '1px 7px',
+                  fontSize: Math.max(10, settings.fontSize - 1.5),
+                  fontWeight: 900,
+                  flexShrink: 0,
+                }}
+              >
+                {data.trainNo}
+              </span>
+            )}
           </div>
         )}
 
-        {/* 4. White Split Row: User ID (Auto-Hidden) | Payment Method */}
+        {/* 4. Color-Tinted Split Row: User ID Badge | PhonePe / Payment Chip */}
         {settings.showPaymentRow && (showUserBlock || data.paymentLabel) && (
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: showUserBlock && data.paymentLabel ? '1fr 1fr' : '1fr',
-              borderRadius: Math.max(7, settings.borderRadius - 5),
-              background: '#ffffff',
+              gap: 6,
               color: '#0f172a',
-              overflow: 'hidden',
             }}
           >
             {showUserBlock && (
@@ -492,7 +512,10 @@ export function SuccessCardView({ data, themeId, settings, onClose }: SuccessCar
                   alignItems: 'center',
                   gap: 6,
                   padding: '4px 8px',
-                  fontWeight: 700,
+                  borderRadius: Math.max(7, settings.borderRadius - 5),
+                  background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                  border: '1px solid #7dd3fc',
+                  fontWeight: 800,
                   color: data.isConfirmedSuccess && settings.autoHideUserId ? '#dc2626' : '#0f172a',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -510,42 +533,80 @@ export function SuccessCardView({ data, themeId, settings, onClose }: SuccessCar
                   alignItems: 'center',
                   gap: 6,
                   padding: '4px 8px',
+                  borderRadius: Math.max(7, settings.borderRadius - 5),
+                  background: 'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)',
+                  border: '1px solid #d8b4fe',
                   fontWeight: 800,
-                  borderLeft: showUserBlock ? '1px solid #cbd5e1' : 'none',
+                  color: '#581c87',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                 }}
               >
-                <DocIcon color="#9333ea" size={13} />
+                <DocIcon color="#7e22ce" size={13} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{data.paymentLabel}</span>
               </div>
             )}
           </div>
         )}
 
-        {/* 5. White 3-Column Strip: Home IP | PT | API (plain labels with separators) */}
+        {/* 5. Multi-Color Tag Strip: Home IP | TQ/TPI | API */}
         {settings.showTagsRow && (data.ipLabel || data.quota || data.engineLabel) && (
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr 1fr',
-              borderRadius: Math.max(7, settings.borderRadius - 5),
-              background: '#ffffff',
+              gap: 6,
               color: '#0f172a',
               fontWeight: 800,
               fontSize: Math.max(10, settings.fontSize - 1),
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 6px' }}>
-              <HomeIcon color="#0f172a" size={12} />
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                padding: '4px 6px',
+                borderRadius: Math.max(7, settings.borderRadius - 5),
+                background: 'linear-gradient(135deg, #ecfeff 0%, #cffafe 100%)',
+                border: '1px solid #67e8f9',
+                color: '#155e75',
+              }}
+            >
+              <HomeIcon color="#0284c7" size={12} />
               <span>{data.ipLabel || 'Home IP'}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 6px', borderLeft: '1px solid #cbd5e1' }}>
-              <TrainIcon color="#4f46e5" size={12} />
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                padding: '4px 6px',
+                borderRadius: Math.max(7, settings.borderRadius - 5),
+                background: 'linear-gradient(135deg, #fefce8 0%, #fef3c7 100%)',
+                border: '1px solid #fcd34d',
+                color: '#78350f',
+              }}
+            >
+              <TrainIcon color="#b45309" size={12} />
               <span>{data.quota || 'PT'}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 6px', borderLeft: '1px solid #cbd5e1' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                padding: '4px 6px',
+                borderRadius: Math.max(7, settings.borderRadius - 5),
+                background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                border: '1px solid #86efac',
+                color: '#14532d',
+              }}
+            >
               <ApiCloudIcon size={17} />
               <span>{data.engineLabel || 'API'}</span>
             </div>

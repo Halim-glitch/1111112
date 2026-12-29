@@ -260,13 +260,7 @@ function markSuccessUi() {
   running = false;
   document.body.classList.remove('is-running');
   if (!document.body.classList.contains('is-success')) {
-    if (!document.body.dataset.successTheme) {
-      const currentPanelTheme = document.body.dataset.panelTheme;
-      document.body.dataset.successTheme =
-        currentPanelTheme && SUCCESS_THEME_IDS.includes(currentPanelTheme)
-          ? currentPanelTheme
-          : pickSuccessTheme('random', 'electric-blue', getActiveSuccessThemePool());
-    }
+    document.body.dataset.successTheme = 'rose-pink';
     document.body.classList.add('is-success');
   }
   // Auto-mask User ID strictly to "XXXXXX" on confirmed success (no DOM/title/aria leak)

@@ -192,29 +192,27 @@ function renderSuccessCardDataUrl(params: {
 
   ctx.clearRect(0, 0, W, H);
   drawRoundedRect(ctx, 4, 4, W - 8, H - 8, 22);
-  ctx.fillStyle = '#f8fafc';
+  const outerGrad = ctx.createLinearGradient(0, 0, W, H);
+  outerGrad.addColorStop(0, '#ec4899');
+  outerGrad.addColorStop(0.5, '#f472b6');
+  outerGrad.addColorStop(1, '#db2777');
+  ctx.fillStyle = outerGrad;
   ctx.fill();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = '#10b981';
+  ctx.strokeStyle = '#f472b6';
   ctx.stroke();
 
   ctx.save();
   drawRoundedRect(ctx, 6, 6, W - 12, H - 12, 20);
   ctx.clip();
 
-  // 1. Header Bar
-  const headH = 62;
-  const headGrad = ctx.createLinearGradient(0, 6, W, 6);
-  headGrad.addColorStop(0, '#d1fae5');
-  headGrad.addColorStop(0.5, '#ecfdf5');
-  headGrad.addColorStop(1, '#e0f2fe');
-  ctx.fillStyle = headGrad;
-  ctx.fillRect(6, 6, W - 12, headH);
-  ctx.strokeStyle = '#a7f3d0';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(6, 6 + headH);
-  ctx.lineTo(W - 6, 6 + headH);
+  // 1. Header Bar (Crisp White Card inside Pink Outer Shell)
+  const headH = 56;
+  drawRoundedRect(ctx, 14, 12, W - 28, headH, 12);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(244, 114, 182, 0.55)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   // Cyan monitor orb
@@ -302,31 +300,30 @@ function renderSuccessCardDataUrl(params: {
   ctx.lineTo(604, 36);
   ctx.stroke();
 
-  // 2. Success Status Bar
+  // 2. Success Status Bar (Vivid Green Strip inside Pink Card)
   const sy = 80;
   drawRoundedRect(ctx, 14, sy, W - 28, 46, 23);
   const sucGrad = ctx.createLinearGradient(14, sy, W - 14, sy);
-  sucGrad.addColorStop(0, '#ecfdf5');
-  sucGrad.addColorStop(0.5, '#d1fae5');
-  sucGrad.addColorStop(1, '#ecfdf5');
+  sucGrad.addColorStop(0, '#16a34a');
+  sucGrad.addColorStop(1, '#22c55e');
   ctx.fillStyle = sucGrad;
   ctx.fill();
-  ctx.strokeStyle = '#10b981';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  drawSvgPath(ctx, SVG_TROPHY, 34, sy + 11, 1.0, '#eab308');
+  drawSvgPath(ctx, SVG_TROPHY, 34, sy + 11, 1.0, '#fde047');
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#064e3b';
+  ctx.fillStyle = '#ffffff';
   ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('Success By TATKAL PRO ...', 72, sy + 29);
+  ctx.fillText('Success By TATKAL PRO', 72, sy + 29);
 
   // Outlined PNR pill (3 digits + 7 X's)
   drawRoundedRect(ctx, 382, sy + 7, 224, 32, 16);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  ctx.strokeStyle = '#10b981';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#bbf7d0';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#047857';
@@ -378,15 +375,18 @@ function renderSuccessCardDataUrl(params: {
   const halfW = (W - 38) / 2;
 
   drawRoundedRect(ctx, 14, py, halfW, 44, 22);
-  ctx.fillStyle = '#ffffff';
+  const idGrad = ctx.createLinearGradient(14, py, 14 + halfW, py + 44);
+  idGrad.addColorStop(0, '#f0f9ff');
+  idGrad.addColorStop(1, '#e0f2fe');
+  ctx.fillStyle = idGrad;
   ctx.fill();
-  ctx.strokeStyle = '#bfdbfe';
+  ctx.strokeStyle = '#7dd3fc';
   ctx.lineWidth = 2;
   ctx.stroke();
-  drawSvgPath(ctx, SVG_USER, 30, py + 11, 0.92, '#1d4ed8');
+  drawSvgPath(ctx, SVG_USER, 30, py + 11, 0.92, '#0284c7');
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0f172a';
-  ctx.font = '700 17px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(params.userId, 58, py + 28);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#475569';
@@ -394,64 +394,76 @@ function renderSuccessCardDataUrl(params: {
 
   const px2 = 24 + halfW;
   drawRoundedRect(ctx, px2, py, halfW, 44, 22);
-  ctx.fillStyle = '#ffffff';
+  const payGrad = ctx.createLinearGradient(px2, py, px2 + halfW, py + 44);
+  payGrad.addColorStop(0, '#faf5ff');
+  payGrad.addColorStop(1, '#f3e8ff');
+  ctx.fillStyle = payGrad;
   ctx.fill();
   ctx.strokeStyle = '#d8b4fe';
   ctx.lineWidth = 2;
   ctx.stroke();
   drawSvgPath(ctx, SVG_PAY_DOC, px2 + 16, py + 11, 0.92, '#7e22ce');
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#581c87';
   ctx.font = '800 16.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(params.paymentMode, px2 + 44, py + 28);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#6b21a8';
   ctx.fillText('⌄', px2 + halfW - 18, py + 25);
 
-  // 5. Row Three: Home IP | Quota | API (exact ticket-panel.html icons)
+  // 5. Row Three: Home IP | Quota | API (colorful light-themed fills)
   const qy = 250;
   const thirdW = (W - 48) / 3;
 
   // Pill 1: Home IP
   const ipX = 14;
   drawRoundedRect(ctx, ipX, qy, thirdW, 42, 21);
-  ctx.fillStyle = '#ffffff';
+  const ipGrad = ctx.createLinearGradient(ipX, qy, ipX + thirdW, qy + 42);
+  ipGrad.addColorStop(0, '#ecfeff');
+  ipGrad.addColorStop(1, '#cffafe');
+  ctx.fillStyle = ipGrad;
   ctx.fill();
-  ctx.strokeStyle = '#7dd3fc';
+  ctx.strokeStyle = '#67e8f9';
   ctx.lineWidth = 2;
   ctx.stroke();
   drawSvgPath(ctx, SVG_HOME, ipX + 16, qy + 10, 0.92, '#0284c7');
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#155e75';
   ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('Home IP', ipX + 44, qy + 27);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#0e7490';
   ctx.fillText('⌄', ipX + thirdW - 16, qy + 24);
 
-  // Pill 2: Quota
+  // Pill 2: Quota (TQ / PT / TPI)
   const qtX = 14 + thirdW + 10;
   drawRoundedRect(ctx, qtX, qy, thirdW, 42, 21);
-  ctx.fillStyle = '#ffffff';
+  const qtGrad = ctx.createLinearGradient(qtX, qy, qtX + thirdW, qy + 42);
+  qtGrad.addColorStop(0, '#fefce8');
+  qtGrad.addColorStop(1, '#fef3c7');
+  ctx.fillStyle = qtGrad;
   ctx.fill();
-  ctx.strokeStyle = '#c4b5fd';
+  ctx.strokeStyle = '#fcd34d';
   ctx.lineWidth = 2;
   ctx.stroke();
-  drawSvgPath(ctx, SVG_TRAIN, qtX + 16, qy + 10, 0.92, '#312e81');
+  drawSvgPath(ctx, SVG_TRAIN, qtX + 16, qy + 10, 0.92, '#b45309');
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#78350f';
   ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(quotaDisplay, qtX + 44, qy + 27);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#92400e';
   ctx.fillText('⌄', qtX + thirdW - 16, qy + 24);
 
-  // Pill 3: API (exact green cloud + white API text inside cloud)
+  // Pill 3: API (mint-green filled pill + green cloud)
   const apiX = 14 + 2 * (thirdW + 10);
   drawRoundedRect(ctx, apiX, qy, thirdW, 42, 21);
-  ctx.fillStyle = '#ffffff';
+  const apiGrad = ctx.createLinearGradient(apiX, qy, apiX + thirdW, qy + 42);
+  apiGrad.addColorStop(0, '#f0fdf4');
+  apiGrad.addColorStop(1, '#dcfce7');
+  ctx.fillStyle = apiGrad;
   ctx.fill();
-  ctx.strokeStyle = '#4ade80';
+  ctx.strokeStyle = '#86efac';
   ctx.lineWidth = 2;
   ctx.stroke();
   drawSvgPath(ctx, SVG_CLOUD, apiX + 14, qy + 8, 1.45, '#16a34a');
@@ -460,28 +472,30 @@ function renderSuccessCardDataUrl(params: {
   ctx.font = '800 8px "Segoe UI", sans-serif';
   ctx.fillText('API', apiX + 31, qy + 25);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#14532d';
   ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('API', apiX + 52, qy + 27);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#15803d';
   ctx.fillText('⌄', apiX + thirdW - 16, qy + 24);
 
-  // 6. Bottom Run-Slot Bar (Blue-bordered BOOKED TIME | Green-bordered Amount & AVL — NO "BOOK")
+  // 6. Bottom Run-Slot Bar (Rose Pink Footer matching SuccessCardView)
   const by = 306;
   const leftW = 304;
-  const rightW = W - 38 - leftW;
 
-  drawRoundedRect(ctx, 14, by, leftW, 66, 18);
-  ctx.fillStyle = '#f0f9ff';
+  drawRoundedRect(ctx, 14, by, W - 28, 66, 16);
+  const footGrad = ctx.createLinearGradient(14, by, W - 14, by);
+  footGrad.addColorStop(0, '#db2777');
+  footGrad.addColorStop(1, '#ec4899');
+  ctx.fillStyle = footGrad;
   ctx.fill();
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(46, by + 33, 14, 0, Math.PI * 2);
-  ctx.strokeStyle = '#0284c7';
+  ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2.2;
   ctx.stroke();
   ctx.beginPath();
@@ -491,16 +505,20 @@ function renderSuccessCardDataUrl(params: {
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#0369a1';
+  ctx.fillStyle = '#ffffff';
   ctx.font = '900 25px "Segoe UI", monospace';
   ctx.fillText(params.bookedTime, 74, by + 35);
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('BOOKED TIME', 74, by + 53);
 
   const rx = 24 + leftW;
-  drawRoundedRect(ctx, rx, by, rightW, 66, 18);
-  ctx.fillStyle = '#f0fdf4';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(rx - 5, by + 10);
+  ctx.lineTo(rx - 5, by + 56);
+  ctx.stroke();
   ctx.fill();
   ctx.strokeStyle = '#22c55e';
   ctx.lineWidth = 2.2;

@@ -226,7 +226,7 @@ export function SuccessCardDesigner() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', gap: 10 }}>
-          {SUCCESS_THEME_PRESETS.map((t) => {
+          {SUCCESS_THEME_PRESETS.map((t, idx) => {
             const active = selectedTheme === t.id;
             const inPool = activePool.includes(t.id);
             return (
@@ -260,8 +260,8 @@ export function SuccessCardDesigner() {
                     cursor: 'pointer',
                   }}
                 >
-                  <div style={{ height: 18, borderRadius: 6, background: t.headerBg, marginBottom: 6 }} />
-                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>{t.name}</div>
+                  <div style={{ height: 18, borderRadius: 6, background: t.outerBg, border: `1px solid ${t.borderColor}`, marginBottom: 6 }} />
+                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>Tatkal Pro #{idx + 1}</div>
                 </button>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#475569', cursor: 'pointer' }}>
                   <input
@@ -288,8 +288,8 @@ export function SuccessCardDesigner() {
 
         {testToastVisible && (
           <div style={{ marginBottom: 16, padding: 12, borderRadius: 12, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(52, 211, 153, 0.45)' }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#6ee7b7', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <CheckCircle2 size={14} /> Local Demo Test Notification (Theme: {testToastTheme})
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#047857', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <CheckCircle2 size={14} /> Tatkal Pro — Booking Success Preview
             </div>
             <SuccessCardView
               data={previewData}
@@ -302,9 +302,9 @@ export function SuccessCardDesigner() {
 
         {showAllThemes ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
-            {SUCCESS_THEME_PRESETS.map((t) => (
+            {SUCCESS_THEME_PRESETS.map((t, idx) => (
               <div key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>{t.name}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>Tatkal Pro #{idx + 1}</span>
                 <SuccessCardView data={previewData} themeId={t.id} settings={draft} />
               </div>
             ))}
@@ -344,8 +344,8 @@ export function SuccessCardDesigner() {
                   setSelectedTheme(id);
                 }}
               >
-                {SUCCESS_THEME_PRESETS.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
+                {SUCCESS_THEME_PRESETS.map((t, idx) => (
+                  <option key={t.id} value={t.id}>Tatkal Pro Style #{idx + 1}</option>
                 ))}
               </select>
             </div>
