@@ -1672,7 +1672,47 @@ function sendPanelInit(win, payload) {
   win.webContents.send('panel:init', payload);
 }
 
+let cachedRemotePanelThemeConfig = null;
+let cachedRemoteSuccessCardConfig = null;
+let lastThemeConfigFetchMs = 0;
+
+function refreshRemoteThemeConfigsAsync() {
+  const now = Date.now();
+  if (now - lastThemeConfigFetchMs < 60000) return;
+  lastThemeConfigFetchMs = now;
+  try {
+    const { request } = require('undici');
+    const url =
+      'https://cynzyddafxgwhezmviog.supabase.co/rest/v1/system_settings?key=in.(ticket_panel_theme_config,success_card_settings)&select=key,value';
+    const anonKey = 'sb_publishable_1krMB5XoRJyNHyODshFjNg_hsRcbWhQ';
+    Promise.resolve(
+      request(url, {
+        method: 'GET',
+        headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+        bodyTimeout: 6000,
+        headersTimeout: 6000,
+      })
+    )
+      .then(async (res) => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          const rows = await res.body.json();
+          if (Array.isArray(rows)) {
+            for (const r of rows) {
+              if (r?.key === 'ticket_panel_theme_config' && r.value) {
+                cachedRemotePanelThemeConfig = r.value;
+              } else if (r?.key === 'success_card_settings' && r.value) {
+                cachedRemoteSuccessCardConfig = r.value;
+              }
+            }
+          }
+        }
+      })
+      .catch(() => {});
+  } catch (_) {}
+}
+
 function buildPanelInitPayload(journeyId, pairIndex) {
+  refreshRemoteThemeConfigsAsync();
   const journey = profileStore.getJourney(journeyId);
   // Panel / auto-assign: ACTIVE only (BOOKED IDs hidden like STAR)
   const credentials = profileStore.listActiveCredentials();
@@ -1704,6 +1744,9 @@ function buildPanelInitPayload(journeyId, pairIndex) {
     nextPairIndex: nextPair,
     canOpenNextPair: pi === 1 && nextPair != null,
     pair2Open: openPairs.includes(2),
+    uiState: { videoModeEnabled: ui.videoModeEnabled ?? '0' },
+    panelThemeConfig: cachedRemotePanelThemeConfig,
+    successCardConfig: cachedRemoteSuccessCardConfig,
   };
 }
 

@@ -544,6 +544,30 @@ function getIpChoiceFromPanel() {
 
 function applyInit(data) {
   ctx = data;
+  try {
+    if (Array.isArray(data?.panelThemeConfig?.selectedThemeIds) && data.panelThemeConfig.selectedThemeIds.length > 0) {
+      window.localStorage.setItem('tatkal_ticket_panel_theme_pool_v1', JSON.stringify(data.panelThemeConfig.selectedThemeIds));
+    }
+    if (Array.isArray(data?.successCardConfig?.selectedThemeIds) && data.successCardConfig.selectedThemeIds.length > 0) {
+      window.localStorage.setItem('tatkal_success_theme_pool_v1', JSON.stringify(data.successCardConfig.selectedThemeIds));
+    }
+    if (data?.uiState?.videoModeEnabled !== undefined) {
+      window.localStorage.setItem('tatkal_video_mode_v1', String(data.uiState.videoModeEnabled) === '1' ? '1' : '0');
+    }
+  } catch (_) {}
+  if (document.body && !document.body.dataset.panelThemeSynced) {
+    const ptCfg = data?.panelThemeConfig;
+    const pool = getActiveTicketPanelThemePool();
+    const pairIdx = Math.max(0, (Number(data?.pairIndex) || 1) - 1);
+    const chosen =
+      ptCfg?.rotationMode === 'fixed' && SUCCESS_THEME_IDS.includes(ptCfg.fixedThemeId)
+        ? ptCfg.fixedThemeId
+        : ptCfg?.rotationMode === 'random'
+          ? pool[Math.floor(Math.random() * pool.length)]
+          : pool[pairIdx % pool.length];
+    document.body.dataset.panelTheme = chosen || pickSuccessTheme('sequential', 'electric-blue', pool);
+    document.body.dataset.panelThemeSynced = '1';
+  }
   const j = data.journey || {};
   const pair = data.pairIndex || 1;
   document.getElementById('panelTitle').textContent = formatPanelTitle(j);

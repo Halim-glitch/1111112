@@ -151,12 +151,16 @@
       body[data-panel-theme]:not(.is-success) .panel {
         border-color: var(--tp-accent, rgba(56, 189, 248, 0.78));
         background: var(--tp-bg);
+        color: #0f172a;
         box-shadow: 0 0 18px color-mix(in srgb, var(--tp-accent, #38bdf8) 32%, transparent);
       }
       body[data-panel-theme]:not(.is-success) .panel-head {
         margin: 4px 5px 0;
         border-radius: 8px;
         background: #ffffff !important;
+        color: #0f172a !important;
+        border: none !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
       }
       body[data-panel-theme="midnight-gold"]:not(.is-success) .panel-head { background: #fefce8 !important; }
       body[data-panel-theme]:not(.is-success) .panel-title,
@@ -165,7 +169,33 @@
         -webkit-text-fill-color: #0f172a !important;
       }
       body[data-panel-theme]:not(.is-success) .pair-btn {
-        border-color: var(--tp-accent, rgba(56, 189, 248, 0.78));
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border-color: var(--tp-accent, rgba(56, 189, 248, 0.78)) !important;
+      }
+      body[data-panel-theme]:not(.is-success) .summary,
+      body[data-panel-theme]:not(.is-success) .row.two .field-pill,
+      body[data-panel-theme]:not(.is-success) .row.three {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border-color: rgba(15, 23, 42, 0.12) !important;
+      }
+      body[data-panel-theme]:not(.is-success) .row.three .field-pill {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: #0f172a !important;
+      }
+      body[data-panel-theme]:not(.is-success) .row.two .field-pill select,
+      body[data-panel-theme]:not(.is-success) .row.three .field-pill select {
+        color: #0f172a !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
       }
 
       body.is-success[data-success-theme] .panel {
