@@ -225,7 +225,12 @@ function markSuccessUi() {
   running = false;
   document.body.classList.remove('is-running');
   if (!document.body.classList.contains('is-success')) {
-    document.body.dataset.successTheme = pickSuccessTheme('sequential', 'electric-blue', getActiveSuccessThemePool());
+    const activeSuccessPool = getActiveSuccessThemePool();
+    const currentPanelTheme = document.body.dataset.panelTheme;
+    document.body.dataset.successTheme =
+      currentPanelTheme && activeSuccessPool.includes(currentPanelTheme)
+        ? currentPanelTheme
+        : pickSuccessTheme('sequential', 'electric-blue', activeSuccessPool);
     document.body.classList.add('is-success');
   }
   // Auto-hide full User ID immediately on confirmed success (XXX in Video Mode, else standard mask)

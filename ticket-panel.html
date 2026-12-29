@@ -152,7 +152,7 @@
         border-color: var(--tp-accent, rgba(56, 189, 248, 0.78));
         background: var(--tp-bg);
         color: #0f172a;
-        box-shadow: 0 0 18px color-mix(in srgb, var(--tp-accent, #38bdf8) 32%, transparent);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
       }
       body[data-panel-theme]:not(.is-success) .panel-head {
         margin: 4px 5px 0;
@@ -160,25 +160,42 @@
         background: #ffffff !important;
         color: #0f172a !important;
         border: none !important;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
       }
       body[data-panel-theme="midnight-gold"]:not(.is-success) .panel-head { background: #fefce8 !important; }
       body[data-panel-theme]:not(.is-success) .panel-title,
-      body[data-panel-theme]:not(.is-success) .panel-brand-name {
+      body[data-panel-theme]:not(.is-success) .panel-brand-name,
+      body[data-panel-theme]:not(.is-success) .ocean-brand-name {
         color: #0f172a !important;
+        background: none !important;
         -webkit-text-fill-color: #0f172a !important;
+        text-shadow: none !important;
+        filter: none !important;
       }
-      body[data-panel-theme]:not(.is-success) .pair-btn {
+      body[data-panel-theme]:not(.is-success) .pair-btn,
+      body[data-panel-theme]:not(.is-success) .pair-badge {
         background: #ffffff !important;
         color: #0f172a !important;
         border-color: var(--tp-accent, rgba(56, 189, 248, 0.78)) !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
       }
       body[data-panel-theme]:not(.is-success) .summary,
       body[data-panel-theme]:not(.is-success) .row.two .field-pill,
       body[data-panel-theme]:not(.is-success) .row.three {
         background: #ffffff !important;
         color: #0f172a !important;
-        border-color: rgba(15, 23, 42, 0.12) !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+      }
+      body[data-panel-theme]:not(.is-success) .summary-text,
+      body[data-panel-theme]:not(.is-success) .summary-line {
+        color: #0f172a !important;
+        text-shadow: none !important;
+      }
+      body[data-panel-theme]:not(.is-success) .summary-date {
+        color: #0369a1 !important;
+        font-weight: 800 !important;
+        text-shadow: none !important;
       }
       body[data-panel-theme]:not(.is-success) .row.three .field-pill {
         background: transparent !important;
@@ -186,9 +203,20 @@
         box-shadow: none !important;
         color: #0f172a !important;
       }
+      body[data-panel-theme]:not(.is-success) .row.three .field-pill + .field-pill {
+        border-left: 1px solid #cbd5e1 !important;
+      }
+      body[data-panel-theme]:not(.is-success) .field-pill select,
       body[data-panel-theme]:not(.is-success) .row.two .field-pill select,
       body[data-panel-theme]:not(.is-success) .row.three .field-pill select {
         color: #0f172a !important;
+        appearance: none !important;
+        -webkit-appearance: none !important;
+        padding-right: 18px !important;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23334155' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important;
+        background-position: right 3px center !important;
+        background-size: 13px 13px !important;
       }
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
