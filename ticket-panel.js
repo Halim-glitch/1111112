@@ -260,16 +260,17 @@ function markSuccessUi() {
   running = false;
   document.body.classList.remove('is-running');
   if (!document.body.classList.contains('is-success')) {
-    const activeSuccessPool = getActiveSuccessThemePool();
-    const currentPanelTheme = document.body.dataset.panelTheme;
-    document.body.dataset.successTheme =
-      currentPanelTheme && activeSuccessPool.includes(currentPanelTheme)
-        ? currentPanelTheme
-        : pickSuccessTheme('sequential', 'electric-blue', activeSuccessPool);
+    if (!document.body.dataset.successTheme) {
+      const currentPanelTheme = document.body.dataset.panelTheme;
+      document.body.dataset.successTheme =
+        currentPanelTheme && SUCCESS_THEME_IDS.includes(currentPanelTheme)
+          ? currentPanelTheme
+          : pickSuccessTheme('random', 'electric-blue', getActiveSuccessThemePool());
+    }
     document.body.classList.add('is-success');
   }
-  // Auto-hide full User ID immediately on confirmed success (XXX in Video Mode, else standard mask)
-  hideUserIdOnSuccess(isVideoModeEnabled() ? 'XXX' : '✕ ID hidden');
+  // Auto-mask User ID strictly to "XXXXXX" on confirmed success (no DOM/title/aria leak)
+  hideUserIdOnSuccess('XXXXXX');
 }
 
 function clearSuccessUi() {
@@ -407,7 +408,7 @@ function renderSuccessStatus(text) {
     (pnrMasked ? `<span class="status-pnr">PNR ${escapeHtml(pnrMasked)}</span>` : '');
 }
 
-function hideUserIdOnSuccess(label = '✕ ID hidden') {
+function hideUserIdOnSuccess(label = 'XXXXXX') {
   const sel = document.getElementById('credSelect');
   if (!sel || sel.selectedIndex < 0) return;
   const opt = sel.options[sel.selectedIndex];
@@ -417,12 +418,13 @@ function hideUserIdOnSuccess(label = '✕ ID hidden') {
   }
   opt.textContent = label;
   opt.removeAttribute('title');
+  opt.removeAttribute('aria-label');
   sel.removeAttribute('title');
-  sel.setAttribute('aria-label', 'IRCTC ID hidden');
+  sel.setAttribute('aria-label', label);
 }
 
 function maskCredIdLabel() {
-  hideUserIdOnSuccess(isVideoModeEnabled() ? 'XXX' : '✕ ID hidden');
+  hideUserIdOnSuccess('XXXXXX');
 }
 
 function restoreCredIdLabel() {

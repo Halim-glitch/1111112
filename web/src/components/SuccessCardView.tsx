@@ -126,7 +126,7 @@ export const DEFAULT_SUCCESS_CARD_SETTINGS: SuccessCardSettings = {
   successStripBg: '',
   footerBg: '',
   autoHideUserId: true,
-  hiddenUserIdLabel: '✕ ID hidden',
+  hiddenUserIdLabel: 'XXXXXX',
   showHiddenUserIdRow: true,
   maskPnr: true,
   showRouteRow: true,
