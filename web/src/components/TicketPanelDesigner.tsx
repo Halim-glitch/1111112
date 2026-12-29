@@ -63,6 +63,7 @@ export function TicketPanelDesigner() {
   const [selectedThemeIds, setSelectedThemeIds] = useState<SuccessCardThemeId[]>(loadLocalPool);
   const [previewThemeId, setPreviewThemeId] = useState<SuccessCardThemeId>('electric-blue');
   const [seqIndex, setSeqIndex] = useState(0);
+  const [showAllThemes, setShowAllThemes] = useState(true);
   const [auditTrail, setAuditTrail] = useState<TicketPanelAuditEntry[]>(loadLocalAudit);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -199,6 +200,13 @@ export function TicketPanelDesigner() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
+              onClick={() => setShowAllThemes((v) => !v)}
+            >
+              {showAllThemes ? 'Single Preview' : 'View All 10 Ticket Panels'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
               onClick={() => setSelectedThemeIds(ALL_THEME_IDS)}
             >
               Select All 10
@@ -257,7 +265,7 @@ export function TicketPanelDesigner() {
                     cursor: 'pointer',
                   }}
                 >
-                  <div style={{ height: 18, borderRadius: 6, background: t.headerBg, marginBottom: 6 }} />
+                  <div style={{ height: 18, borderRadius: 6, background: t.outerBg, border: `1px solid ${t.borderColor}`, marginBottom: 6 }} />
                   <div style={{ fontSize: 11.5, fontWeight: 700 }}>{t.name}</div>
                 </button>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#475569', cursor: 'pointer' }}>
@@ -312,29 +320,91 @@ export function TicketPanelDesigner() {
           <div
             style={{
               borderRadius: 16,
-              padding: 14,
+              padding: 8,
               border: `2px solid ${previewPreset.borderColor}`,
-              background: '#ffffff',
-              boxShadow: '0 12px 28px rgba(15, 23, 42, 0.08)',
+              background: previewPreset.outerBg,
+              boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
             }}
           >
-            <div style={{ height: 6, borderRadius: 999, background: previewPreset.headerBg, marginBottom: 10 }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <strong style={{ fontSize: 13.5, color: '#0f172a' }}>HWH_LTT • TATKAL PRO</strong>
-              <span className="pill" style={{ background: '#eff6ff', border: `1px solid ${previewPreset.borderColor}`, color: '#0f172a', fontSize: 10.5 }}>
-                PAIR 1 • {previewPreset.name}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: previewPreset.headerBg, borderRadius: 10, padding: '6px 10px', marginBottom: 6 }}>
+              <strong style={{ fontSize: 13, color: '#0f172a' }}>BDTS_LAU</strong>
+              <strong style={{ fontSize: 13, color: '#0f172a' }}>TATKAL PRO</strong>
+              <span className="pill" style={{ background: '#ffffff', border: `1px solid ${previewPreset.borderColor}`, color: '#0f172a', fontSize: 10.5 }}>
+                PAIR 1
               </span>
             </div>
-            <div style={{ fontSize: 12, color: '#475569', marginBottom: 10 }}>
-              Ready - STANDBY • IRCTC ID • PAYTMUPIQR • Home IP • TQ • API
+            <div style={{ background: '#16a34a', color: '#ffffff', borderRadius: 999, padding: '5px 10px', fontSize: 11.5, fontWeight: 800, marginBottom: 6, textAlign: 'center' }}>
+              Ready - STANDBY • {previewPreset.name}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-              <div style={{ textAlign: 'center', padding: '7px 0', borderRadius: 8, background: previewPreset.headerBg, color: '#ffffff', fontSize: 11.5, fontWeight: 800 }}>WEB 2</div>
-              <div style={{ textAlign: 'center', padding: '7px 0', borderRadius: 8, background: '#f59e0b', color: '#ffffff', fontSize: 11.5, fontWeight: 800 }}>WEB 3</div>
-              <div style={{ textAlign: 'center', padding: '7px 0', borderRadius: 8, background: '#7c3aed', color: '#ffffff', fontSize: 11.5, fontWeight: 800 }}>APP</div>
+            <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: 999, padding: '5px 10px', fontSize: 11.5, fontWeight: 700, marginBottom: 6 }}>
+              BDTS_LAU 19027 SL:PT 26-12
+            </div>
+            <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: 999, padding: '5px 10px', fontSize: 11, fontWeight: 700, marginBottom: 6, display: 'flex', justifyContent: 'space-around' }}>
+              <span>Home IP</span><span>PT</span><span>API</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              <div style={{ textAlign: 'center', padding: '6px 0', borderRadius: 999, background: '#2563eb', color: '#ffffff', fontSize: 11, fontWeight: 800 }}>WEB 2</div>
+              <div style={{ textAlign: 'center', padding: '6px 0', borderRadius: 999, background: '#f59e0b', color: '#ffffff', fontSize: 11, fontWeight: 800 }}>WEB 3</div>
+              <div style={{ textAlign: 'center', padding: '6px 0', borderRadius: 999, background: '#7c3aed', color: '#ffffff', fontSize: 11, fontWeight: 800 }}>APP</div>
             </div>
           </div>
         </div>
+
+        {showAllThemes && (
+          <div style={{ marginTop: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800 }}>Ticket Panel Preview — All 10 Themes</h3>
+              <span className="pill pill-cyan">MODE: {rotationMode.toUpperCase()} • {selectedThemeIds.length}/10 ACTIVE</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 14 }}>
+              {SUCCESS_THEME_PRESETS.map((t) => {
+                const inPool = selectedThemeIds.includes(t.id);
+                return (
+                  <div key={t.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                      <span>{t.name}</span>
+                      <span style={{ fontSize: 10.5, color: inPool ? '#059669' : '#94a3b8' }}>
+                        {inPool ? 'In Pool' : 'Excluded'}
+                      </span>
+                    </div>
+                    <div
+                      onClick={() => setPreviewThemeId(t.id)}
+                      style={{
+                        cursor: 'pointer',
+                        borderRadius: 14,
+                        padding: 7,
+                        border: `2px solid ${t.borderColor}`,
+                        background: t.outerBg,
+                        opacity: inPool ? 1 : 0.48,
+                        boxShadow: '0 8px 20px rgba(15, 23, 42, 0.12)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: t.headerBg, borderRadius: 8, padding: '4px 8px', marginBottom: 5, fontSize: 11, fontWeight: 800, color: '#0f172a' }}>
+                        <span>BDTS_LAU</span>
+                        <span>TATKAL PRO</span>
+                        <span style={{ border: '1px solid #94a3b8', borderRadius: 6, padding: '1px 5px', fontSize: 9.5 }}>PAIR 1</span>
+                      </div>
+                      <div style={{ background: '#16a34a', color: '#ffffff', borderRadius: 999, padding: '4px 8px', fontSize: 10.5, fontWeight: 800, marginBottom: 5, textAlign: 'center' }}>
+                        Ready - STANDBY
+                      </div>
+                      <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: 999, padding: '4px 8px', fontSize: 10.5, fontWeight: 700, marginBottom: 5 }}>
+                        BDTS_LAU 19027 SL:PT 26-12
+                      </div>
+                      <div style={{ background: '#ffffff', color: '#0f172a', borderRadius: 999, padding: '4px 8px', fontSize: 10, fontWeight: 700, marginBottom: 5, display: 'flex', justifyContent: 'space-around' }}>
+                        <span>Home IP</span><span>PT</span><span>API</span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+                        <div style={{ textAlign: 'center', padding: '4px 0', borderRadius: 999, background: '#2563eb', color: '#ffffff', fontSize: 10, fontWeight: 800 }}>WEB 2</div>
+                        <div style={{ textAlign: 'center', padding: '4px 0', borderRadius: 999, background: '#f59e0b', color: '#ffffff', fontSize: 10, fontWeight: 800 }}>WEB 3</div>
+                        <div style={{ textAlign: 'center', padding: '4px 0', borderRadius: 999, background: '#7c3aed', color: '#ffffff', fontSize: 10, fontWeight: 800 }}>APP</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="glass-card" style={{ padding: 18 }}>
