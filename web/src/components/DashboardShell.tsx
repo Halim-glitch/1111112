@@ -7,13 +7,17 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  Monitor,
+  Moon,
   RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { supabase } from '../lib/supabase';
 import { formatUsername, type LicenseKey, type MemberBreakdown, ROLE_LABEL_MAP } from '../lib/types';
 import { BrandLogo } from './BrandLogo';
@@ -82,6 +86,7 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   const { profile, signOut } = useAuth();
+  const { preference, setPreference } = useTheme();
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -484,6 +489,36 @@ export function DashboardShell({
                     )}
                   </div>
                 )}
+              </div>
+
+              <div className="theme-switcher" role="group" aria-label="Theme switcher" style={{ display: 'inline-flex', borderRadius: 10, border: '1px solid var(--border-glass)', background: 'var(--bg-surface)', padding: 2, gap: 2 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${preference === 'light' ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '4px 8px', fontSize: 11.5, border: 'none' }}
+                  onClick={() => setPreference('light')}
+                  title="Light Theme"
+                >
+                  <Sun size={13} /> Light
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${preference === 'dark' ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '4px 8px', fontSize: 11.5, border: 'none' }}
+                  onClick={() => setPreference('dark')}
+                  title="Dark Theme"
+                >
+                  <Moon size={13} /> Dark
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${preference === 'system' ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '4px 8px', fontSize: 11.5, border: 'none' }}
+                  onClick={() => setPreference('system')}
+                  title="System Auto Theme"
+                >
+                  <Monitor size={13} /> Auto
+                </button>
               </div>
 
               {onRefresh && (

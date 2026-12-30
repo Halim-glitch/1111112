@@ -90,35 +90,35 @@ export function SellerDashboard() {
       {activeTab === 'keys' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="stat-grid">
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-cyan">
               <div className="stat-label">Available Quota</div>
               <div className="stat-value" style={{ color: 'var(--cyan)' }}>{availableQuota}</div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-indigo">
               <div className="stat-label">Generated / Consumed</div>
-              <div className="stat-value">{analytics?.quota?.consumed ?? 0}</div>
+              <div className="stat-value" style={{ color: '#4f46e5' }}>{analytics?.quota?.consumed ?? 0}</div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-emerald">
               <div className="stat-label">Active Keys</div>
               <div className="stat-value" style={{ color: 'var(--ok)' }}>{analytics?.licenses.active ?? 0}</div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-purple">
               <div className="stat-label">Published (Unused)</div>
               <div className="stat-value" style={{ color: 'var(--purple)' }}>{analytics?.licenses.published ?? 0}</div>
             </div>
             {myBilling && (
               <>
-                <div className="stat-tile">
+                <div className="stat-tile owner-card-cyan">
                   <div className="stat-label">Your Key Rate</div>
                   <div className="stat-value" style={{ color: 'var(--cyan)' }}>
                     {myBilling.rate_per_key ? `₹${myBilling.rate_per_key}` : 'Unset'}
                   </div>
                 </div>
-                <div className="stat-tile">
+                <div className={`stat-tile ${myBilling.due_amount > 0 ? 'owner-card-amber' : 'owner-card-emerald'}`}>
                   <div className="stat-label">{myBilling.due_amount > 0 ? 'Pending Due (₹)' : 'Wallet Credit (₹)'}</div>
                   <div
                     className="stat-value"
-                    style={{ color: myBilling.due_amount > 0 ? '#fca5a5' : '#6ee7b7' }}
+                    style={{ color: myBilling.due_amount > 0 ? 'var(--danger)' : 'var(--ok)' }}
                   >
                     {myBilling.due_amount > 0
                       ? `₹${myBilling.due_amount.toLocaleString('en-IN')}`
@@ -146,14 +146,14 @@ export function SellerDashboard() {
       {activeTab === 'wallet' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="stat-grid">
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-cyan">
               <div className="stat-label">Available Key Balance</div>
               <div className="stat-value" style={{ color: 'var(--cyan)' }}>{availableQuota}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
                 Total Allocated: {analytics?.quota?.quota_limit ?? 0} • Consumed: {analytics?.quota?.consumed ?? 0}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-indigo">
               <div className="stat-label">Applicable Key Rate</div>
               <div className="stat-value" style={{ color: 'var(--cyan)' }}>
                 {myBilling?.rate_per_key ? `₹${myBilling.rate_per_key}/key` : 'Not set'}
@@ -162,20 +162,20 @@ export function SellerDashboard() {
                 Configured by your upline
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-emerald">
               <div className="stat-label">Wallet Funded (Init + Paid)</div>
-              <div className="stat-value" style={{ color: '#6ee7b7' }}>
+              <div className="stat-value" style={{ color: 'var(--ok)' }}>
                 ₹{((myBilling?.initial_balance ?? 0) + (myBilling?.total_paid ?? 0)).toLocaleString('en-IN')}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
                 Usage Gross: ₹{(myBilling?.gross_usage_amount ?? 0).toLocaleString('en-IN')} ({myBilling?.billable_keys_used ?? 0}k)
               </div>
             </div>
-            <div className="stat-tile">
+            <div className={`stat-tile ${(myBilling?.due_amount ?? 0) > 0 ? 'owner-card-amber' : 'owner-card-emerald'}`}>
               <div className="stat-label">{(myBilling?.due_amount ?? 0) > 0 ? 'Pending Due Amount' : 'Wallet Credit Remaining'}</div>
               <div
                 className="stat-value"
-                style={{ color: (myBilling?.due_amount ?? 0) > 0 ? '#fca5a5' : '#6ee7b7' }}
+                style={{ color: (myBilling?.due_amount ?? 0) > 0 ? 'var(--danger)' : 'var(--ok)' }}
               >
                 {(myBilling?.due_amount ?? 0) > 0
                   ? `₹${myBilling!.due_amount.toLocaleString('en-IN')}`
@@ -214,7 +214,7 @@ export function SellerDashboard() {
                   ) : (
                     settlements.map((s) => (
                       <tr key={s.id}>
-                        <td style={{ fontWeight: 700, color: '#6ee7b7' }}>₹{Number(s.amount_paid).toLocaleString('en-IN')}</td>
+                        <td style={{ fontWeight: 700, color: 'var(--ok)' }}>₹{Number(s.amount_paid).toLocaleString('en-IN')}</td>
                         <td>₹{s.rate_applied || 0}</td>
                         <td>+{s.keys_credited} keys</td>
                         <td style={{ color: 'var(--text-secondary)' }}>{s.notes || '—'}</td>
@@ -237,44 +237,57 @@ export function SellerDashboard() {
         <DemoSuccessGenerator role="seller" />
       )}
 
-      {activeTab === 'overview' && analytics && (
-        <div className="stat-grid">
-          <div className="stat-tile">
-            <div className="stat-label">Total Keys</div>
-            <div className="stat-value">{analytics.licenses.total}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Draft Keys</div>
-            <div className="stat-value">{analytics.licenses.draft}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Published Keys</div>
-            <div className="stat-value">{analytics.licenses.published}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Active Keys</div>
-            <div className="stat-value" style={{ color: 'var(--ok)' }}>{analytics.licenses.active}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Expired Keys</div>
-            <div className="stat-value" style={{ color: 'var(--warn)' }}>{analytics.licenses.expired}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Revoked / Blocked</div>
-            <div className="stat-value" style={{ color: 'var(--danger)' }}>
-              {analytics.licenses.revoked + analytics.licenses.blocked}
+      {activeTab === 'overview' && analytics && (() => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const todaysKeys = licenses.filter((l) => String(l.created_at || '').slice(0, 10) === todayStr).length;
+        const todaysPaid = settlements
+          .filter((s) => String(s.created_at || '').slice(0, 10) === todayStr)
+          .reduce((sum, s) => sum + Number(s.amount_paid || 0), 0);
+
+        return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="stat-grid">
+            <div className="stat-tile owner-card-emerald">
+              <div className="stat-label">Today&apos;s Sales &amp; Keys</div>
+              <div className="stat-value" style={{ color: 'var(--ok)' }}>+{todaysKeys}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Paid today: ₹{todaysPaid.toLocaleString('en-IN')}
+              </div>
+            </div>
+            <div className="stat-tile owner-card-indigo">
+              <div className="stat-label">Total Keys</div>
+              <div className="stat-value" style={{ color: '#4f46e5' }}>{analytics.licenses.total}</div>
+            </div>
+            <div className="stat-tile owner-card-slate">
+              <div className="stat-label">Draft Keys</div>
+              <div className="stat-value">{analytics.licenses.draft}</div>
+            </div>
+            <div className="stat-tile owner-card-purple">
+              <div className="stat-label">Published Keys</div>
+              <div className="stat-value" style={{ color: 'var(--purple)' }}>{analytics.licenses.published}</div>
+            </div>
+            <div className="stat-tile owner-card-emerald">
+              <div className="stat-label">Active Keys</div>
+              <div className="stat-value" style={{ color: 'var(--ok)' }}>{analytics.licenses.active}</div>
+            </div>
+            <div className="stat-tile owner-card-amber">
+              <div className="stat-label">Expired Keys</div>
+              <div className="stat-value" style={{ color: 'var(--warn)' }}>{analytics.licenses.expired}</div>
+            </div>
+            <div className="stat-tile owner-card-rose">
+              <div className="stat-label">Revoked / Blocked</div>
+              <div className="stat-value" style={{ color: 'var(--danger)' }}>
+                {analytics.licenses.revoked + analytics.licenses.blocked}
+              </div>
+            </div>
+            <div className="stat-tile owner-card-cyan">
+              <div className="stat-label">Total Activations</div>
+              <div className="stat-value" style={{ color: 'var(--cyan)' }}>{analytics.licenses.total_activations}</div>
             </div>
           </div>
-          <div className="stat-tile">
-            <div className="stat-label">Total Activations</div>
-            <div className="stat-value" style={{ color: 'var(--cyan)' }}>{analytics.licenses.total_activations}</div>
-          </div>
-          <div className="stat-tile">
-            <div className="stat-label">Verification Failures</div>
-            <div className="stat-value" style={{ color: 'var(--warn)' }}>{analytics.verification_failures}</div>
-          </div>
         </div>
-      )}
+        );
+      })()}
     </DashboardShell>
   );
 }

@@ -545,21 +545,21 @@ export function OwnerDashboard() {
           </section>
 
           <div className="stat-grid">
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-indigo">
               <div className="stat-label">Total Users</div>
               <div className="stat-value" style={{ color: 'var(--cyan)' }}>{analytics.users.total}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
                 Admins {analytics.users.admin} • Masters {analytics.users.master} • Super Sellers {analytics.users.super_seller} • Sellers {analytics.users.seller}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-purple">
               <div className="stat-label">Total Generated Keys</div>
-              <div className="stat-value">{analytics.licenses.total}</div>
+              <div className="stat-value" style={{ color: 'var(--purple)' }}>{analytics.licenses.total}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
                 Draft {analytics.licenses.draft} • Published {analytics.licenses.published} • Active {analytics.licenses.active}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-rose">
               <div className="stat-label">Expired / Revoked / Blocked</div>
               <div className="stat-value" style={{ color: 'var(--warn)' }}>
                 {analytics.licenses.expired + analytics.licenses.revoked + analytics.licenses.blocked}
@@ -568,7 +568,7 @@ export function OwnerDashboard() {
                 Exp {analytics.licenses.expired} • Rev {analytics.licenses.revoked} • Blk {analytics.licenses.blocked}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-emerald">
               <div className="stat-label">Activations & Verifications</div>
               <div className="stat-value" style={{ color: 'var(--ok)' }}>{analytics.licenses.total_activations}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>

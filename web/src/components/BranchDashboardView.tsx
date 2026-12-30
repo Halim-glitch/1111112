@@ -187,33 +187,40 @@ export function BranchDashboardView({
         </div>
       )}
 
-      {activeTab === 'overview' && analytics && (
+      {activeTab === 'overview' && analytics && (() => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const todaysBranchKeys = licenses.filter((l) => String(l.created_at || '').slice(0, 10) === todayStr).length;
+        const downlineGross = directChildren.reduce((sum, c) => sum + Number(c.billing?.gross_usage_amount ?? 0), 0);
+        const downlinePaid = directChildren.reduce((sum, c) => sum + Number(c.billing?.total_paid ?? 0) + Number(c.billing?.initial_balance ?? 0), 0);
+        const downlineDue = directChildren.reduce((sum, c) => sum + Number(c.billing?.due_amount ?? 0), 0);
+
+        return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="stat-grid">
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-cyan">
               <div className="stat-label">Available Key Balance</div>
               <div className="stat-value" style={{ color: 'var(--cyan)' }}>{availableQuota}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
                 Wallet {analytics.quota?.quota_limit ?? 0} • Sent {analytics.quota?.child_allocated ?? 0} • Used {analytics.quota?.consumed ?? 0}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-indigo">
               <div className="stat-label">{childPluralLabel}</div>
-              <div className="stat-value">{directChildren.length}</div>
+              <div className="stat-value" style={{ color: '#4f46e5' }}>{directChildren.length}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Total branch members: {analytics.users.total}
+                Total branch members: {analytics.users.total} • Active: {directChildren.filter((c) => c.is_active).length}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-purple">
               <div className="stat-label">Branch Keys</div>
               <div className="stat-value" style={{ color: 'var(--purple)' }}>{analytics.licenses.total}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Active {analytics.licenses.active} • Published {analytics.licenses.published} • Draft {analytics.licenses.draft}
+                Active {analytics.licenses.active} • Published {analytics.licenses.published} • Today +{todaysBranchKeys}
               </div>
             </div>
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-rose">
               <div className="stat-label">Verification Failures</div>
-              <div className="stat-value" style={{ color: analytics.verification_failures > 0 ? 'var(--warn)' : 'var(--ok)' }}>
+              <div className="stat-value" style={{ color: analytics.verification_failures > 0 ? 'var(--danger)' : 'var(--ok)' }}>
                 {analytics.verification_failures}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -221,13 +228,13 @@ export function BranchDashboardView({
               </div>
             </div>
             {analytics.billing && (
-              <div className="stat-tile">
+              <div className={`stat-tile ${analytics.billing.due_amount > 0 ? 'owner-card-amber' : 'owner-card-emerald'}`}>
                 <div className="stat-label">
                   {analytics.billing.due_amount > 0 ? 'My Pending Due (₹)' : 'My Wallet Credit (₹)'}
                 </div>
                 <div
                   className="stat-value"
-                  style={{ color: analytics.billing.due_amount > 0 ? '#fca5a5' : '#6ee7b7' }}
+                  style={{ color: analytics.billing.due_amount > 0 ? 'var(--danger)' : 'var(--ok)' }}
                 >
                   {analytics.billing.due_amount > 0
                     ? `₹${analytics.billing.due_amount.toLocaleString('en-IN')}`
@@ -239,20 +246,18 @@ export function BranchDashboardView({
                 </div>
               </div>
             )}
-            <div className="stat-tile">
+            <div className="stat-tile owner-card-amber">
               <div className="stat-label">Downline Dues Collectible</div>
               <div
                 className="stat-value"
                 style={{
-                  color: directChildren.some((c) => (c.billing?.due_amount ?? 0) > 0) ? '#fcd34d' : '#6ee7b7',
+                  color: downlineDue > 0 ? 'var(--warn)' : 'var(--ok)',
                 }}
               >
-                ₹{directChildren
-                  .reduce((sum, c) => sum + Number(c.billing?.due_amount ?? 0), 0)
-                  .toLocaleString('en-IN')}
+                ₹{downlineDue.toLocaleString('en-IN')}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                From {directChildren.filter((c) => (c.billing?.due_amount ?? 0) > 0).length} direct {childPluralLabel.toLowerCase()}
+                Gross Sales ₹{downlineGross.toLocaleString('en-IN')} • Funded ₹{downlinePaid.toLocaleString('en-IN')}
               </div>
             </div>
           </div>
@@ -357,7 +362,8 @@ export function BranchDashboardView({
             </div>
           </section>
         </div>
-      )}
+        );
+      })()}
 
       {activeTab === 'users' && (
         <section className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
