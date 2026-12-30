@@ -6,6 +6,11 @@ import type {
   DemoGeneratorConfig,
   DemoGeneratorRoles,
   DemoSuccessImage,
+  FinancialAuditLog,
+  FinancialPaymentMethod,
+  FinancialTransaction,
+  FinancialTxStatus,
+  CollectionFollowup,
   ImageCapture,
   InstallerLinks,
   KeyLog,
@@ -1012,4 +1017,185 @@ export async function fetchSuccessCardSettings(): Promise<Partial<SuccessCardSet
 
 export async function saveSuccessCardSettings(settings: SuccessCardSettings): Promise<void> {
   await updateSystemSetting('success_card_settings', settings);
+}
+
+function isMissingRelationOrRpc(err: unknown): boolean {
+  const msg = String((err as { message?: string; code?: string })?.message || '').toLowerCase();
+  const code = String((err as { code?: string })?.code || '');
+  return (
+    code === '42P01' ||
+    code === '42883' ||
+    code === 'PGRST205' ||
+    code === 'PGRST202' ||
+    msg.includes('does not exist') ||
+    msg.includes('could not find the table') ||
+    msg.includes('could not find the function')
+  );
+}
+
+export async function fetchFinancialTransactions(
+  fallbackSettlements: PaymentSettlement[] = [],
+  membersMap?: Map<string, { role: string; parent_id: string | null }>,
+): Promise<{ rows: FinancialTransaction[]; ledgerMigrated: boolean }> {
+  const { data, error } = await supabase
+    .from('financial_transactions')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (!error) {
+    return { rows: (data ?? []) as FinancialTransaction[], ledgerMigrated: true };
+  }
+  if (!isMissingRelationOrRpc(error)) {
+    throw error;
+  }
+
+  // Fallback mapping from existing payment_settlements until 202612300001 migration is applied
+  const mapped: FinancialTransaction[] = fallbackSettlements.map((s, idx) => {
+    const senderInfo = membersMap?.get(s.user_id);
+    const recvId = s.recorded_by || senderInfo?.parent_id || s.user_id;
+    const recvInfo = membersMap?.get(recvId);
+    const dt = new Date(s.created_at);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return {
+      id: String(s.id),
+      txn_code: `INV-${String(idx + 1).padStart(4, '0')}`,
+      paid_by: s.user_id,
+      received_by: recvId,
+      sender_role: senderInfo?.role || 'seller',
+      receiver_role: recvInfo?.role || 'owner',
+      amount: Number(s.amount_paid || 0),
+      payment_method: 'Other',
+      reference_utr: '',
+      notes: s.notes || '',
+      status: 'completed',
+      txn_type: 'payment',
+      reversed_tx_id: null,
+      idempotency_key: null,
+      legacy_settlement_id: String(s.id),
+      payment_date: `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`,
+      payment_time: `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`,
+      created_by: s.recorded_by,
+      created_at: s.created_at,
+      updated_at: s.created_at,
+    };
+  });
+  return { rows: mapped, ledgerMigrated: false };
+}
+
+export async function recordFinancialTransaction(input: {
+  paidBy: string;
+  receivedBy: string;
+  amount: number;
+  paymentMethod: FinancialPaymentMethod;
+  referenceUtr?: string;
+  notes?: string;
+  status?: 'pending' | 'completed';
+  paymentDate?: string;
+  paymentTime?: string;
+  idempotencyKey?: string;
+}): Promise<{ ok: boolean; duplicate_prevented?: boolean; transaction?: FinancialTransaction; fallbackUsed?: boolean }> {
+  const { data, error } = await supabase.rpc('record_financial_transaction', {
+    p_paid_by: input.paidBy,
+    p_received_by: input.receivedBy,
+    p_amount: input.amount,
+    p_payment_method: input.paymentMethod,
+    p_reference_utr: input.referenceUtr ?? '',
+    p_notes: input.notes ?? '',
+    p_status: input.status ?? 'completed',
+    p_payment_date: input.paymentDate || null,
+    p_payment_time: input.paymentTime || null,
+    p_idempotency_key: input.idempotencyKey || null,
+  });
+
+  if (!error) {
+    return data as { ok: boolean; duplicate_prevented?: boolean; transaction?: FinancialTransaction };
+  }
+  if (!isMissingRelationOrRpc(error)) {
+    throw error;
+  }
+
+  // Fallback to existing record_user_payment RPC if migration hasn't been applied yet (only for completed receiver-recorded payments)
+  if (input.status === 'pending') {
+    throw new Error('Pending payment requests require applying migration 202612300001_tatkal_pro_financial_ledger.sql in Supabase.');
+  }
+  const refTag = input.referenceUtr?.trim() ? ` [Ref: ${input.referenceUtr.trim()}]` : '';
+  const combinedNotes = `${input.paymentMethod}${refTag}${input.notes?.trim() ? ` — ${input.notes.trim()}` : ''}`;
+  await recordUserPayment({
+    userId: input.paidBy,
+    amountPaid: input.amount,
+    creditKeys: 0,
+    notes: combinedNotes,
+  });
+  return { ok: true, fallbackUsed: true };
+}
+
+export async function updateFinancialTransactionStatus(
+  txId: string,
+  newStatus: Extract<FinancialTxStatus, 'completed' | 'rejected' | 'cancelled'>,
+  reason = '',
+): Promise<{ ok: boolean; id: string; status: string }> {
+  const { data, error } = await supabase.rpc('update_financial_transaction_status', {
+    p_tx_id: txId,
+    p_new_status: newStatus,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; id: string; status: string };
+}
+
+export async function reverseFinancialTransaction(
+  txId: string,
+  reason: string,
+): Promise<{ ok: boolean; reversed_id: string }> {
+  const { data, error } = await supabase.rpc('reverse_financial_transaction', {
+    p_tx_id: txId,
+    p_reason: reason,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; reversed_id: string };
+}
+
+export async function fetchFinancialAuditLogs(txId?: string): Promise<FinancialAuditLog[]> {
+  let query = supabase
+    .from('financial_audit_logs')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (txId) query = query.eq('transaction_id', txId);
+  const { data, error } = await query;
+  if (error) {
+    if (isMissingRelationOrRpc(error)) return [];
+    throw error;
+  }
+  return (data ?? []) as FinancialAuditLog[];
+}
+
+export async function fetchCollectionFollowups(accountId?: string): Promise<CollectionFollowup[]> {
+  let query = supabase
+    .from('collection_followups')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (accountId) query = query.eq('account_id', accountId);
+  const { data, error } = await query;
+  if (error) {
+    if (isMissingRelationOrRpc(error)) return [];
+    throw error;
+  }
+  return (data ?? []) as CollectionFollowup[];
+}
+
+export async function saveCollectionFollowup(
+  accountId: string,
+  note: string,
+  nextDate?: string,
+): Promise<{ ok: boolean; followup: CollectionFollowup }> {
+  const { data, error } = await supabase.rpc('save_collection_followup', {
+    p_account_id: accountId,
+    p_note: note,
+    p_next_date: nextDate || null,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; followup: CollectionFollowup };
 }

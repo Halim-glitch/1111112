@@ -63,6 +63,7 @@ import {
 } from '../components/BrandLogo';
 import { HierarchyTree } from '../components/HierarchyTree';
 import { UnifiedAccountModal } from '../components/UnifiedAccountModal';
+import { FinancialManagementPanel } from '../components/FinancialManagementPanel';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
@@ -1398,6 +1399,15 @@ export function OwnerDashboard() {
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <FinancialManagementPanel
+              role="owner"
+              currentProfile={profile}
+              members={members}
+              settlements={settlements}
+              onChanged={loadData}
+              onOpenMarkPaid={setBillingTarget}
+            />
+
             <div className="stat-grid">
               <div className="stat-tile owner-card-emerald">
                 <div className="stat-label">Today&apos;s Sales</div>
@@ -1451,7 +1461,7 @@ export function OwnerDashboard() {
 
             <section className="glass-card owner-card-amber" style={{ padding: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#92400e' }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--warn)' }}>
                   Pending Payments ({pendingOnlyMembers.length})
                 </h2>
                 <span className="pill pill-warn">ATTENTION REQUIRED</span>

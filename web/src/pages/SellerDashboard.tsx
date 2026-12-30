@@ -14,6 +14,7 @@ import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 import { DemoSuccessGenerator } from '../components/DemoSuccessGenerator';
+import { FinancialManagementPanel } from '../components/FinancialManagementPanel';
 
 export function SellerDashboard() {
   const { profile } = useAuth();
@@ -226,6 +227,15 @@ export function SellerDashboard() {
               </table>
             </div>
           </section>
+
+          <FinancialManagementPanel
+            role="seller"
+            currentProfile={profile}
+            members={analytics?.member_breakdown ?? []}
+            settlements={settlements}
+            ownBilling={myBilling ?? null}
+            onChanged={loadData}
+          />
         </div>
       )}
 

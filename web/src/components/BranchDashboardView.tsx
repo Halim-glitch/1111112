@@ -13,7 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { fetchAccessibleLicenses, fetchBranchAnalytics, fetchDemoGeneratorConfig, toggleUserActive } from '../lib/api';
+import { fetchAccessibleLicenses, fetchBranchAnalytics, fetchDemoGeneratorConfig, fetchPaymentSettlements, toggleUserActive } from '../lib/api';
 import {
   formatUsername,
   getUplineChainInfo,
@@ -22,6 +22,7 @@ import {
   CHILD_ROLE_MAP,
   type LicenseKey,
   type MemberBreakdown,
+  type PaymentSettlement,
   ROLE_LABEL_MAP,
 } from '../lib/types';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
@@ -35,6 +36,7 @@ import { BillingSettlementModal } from '../components/BillingSettlementModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
 import { BookingSuccessGallery } from '../components/BookingSuccessGallery';
 import { CustomersEndUsersTable } from '../components/CustomersEndUsersTable';
+import { FinancialManagementPanel } from '../components/FinancialManagementPanel';
 
 type BranchTierTab = 'master' | 'super_seller' | 'seller' | 'customers';
 
@@ -59,6 +61,7 @@ export function BranchDashboardView({
   const [tierSearch, setTierSearch] = useState('');
   const [analytics, setAnalytics] = useState<BranchAnalytics | null>(null);
   const [licenses, setLicenses] = useState<LicenseKey[]>([]);
+  const [settlements, setSettlements] = useState<PaymentSettlement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,13 +77,15 @@ export function BranchDashboardView({
     setLoading(true);
     setError(null);
     try {
-      const [branchData, licList, demoCfg] = await Promise.all([
+      const [branchData, licList, demoCfg, settleList] = await Promise.all([
         fetchBranchAnalytics(),
         fetchAccessibleLicenses(),
         fetchDemoGeneratorConfig().catch(() => ({ enabled: false, roles: { admin: false, super_seller: false, seller: false } })),
+        fetchPaymentSettlements().catch(() => []),
       ]);
       setAnalytics(branchData);
       setLicenses(licList);
+      setSettlements(settleList);
       setDemoGenEnabled(Boolean(demoCfg.enabled) && (role === 'admin' || role === 'super_seller'));
     } catch (err) {
       setError((err as Error).message || 'Failed to load branch dashboard.');
@@ -135,6 +140,7 @@ export function BranchDashboardView({
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} />, group: 'Overview' },
     { id: 'performance', label: 'Branch Performance', icon: <BarChart3 size={16} />, group: 'Overview' },
+    { id: 'financial', label: 'Financial & Ledger', icon: <Wallet size={16} />, group: 'Financial Management' },
     { id: 'licenses', label: 'Key Generator & Licenses', icon: <KeyRound size={16} />, group: 'Keys & Media' },
     { id: 'gallery', label: 'Success Images', icon: <ImageIcon size={16} />, group: 'Keys & Media' },
     ...(demoGenEnabled && (role === 'admin' || role === 'super_seller')
@@ -577,6 +583,18 @@ export function BranchDashboardView({
 
       {activeTab === 'gallery' && (
         <BookingSuccessGallery licenses={licenses} members={members} />
+      )}
+
+      {activeTab === 'financial' && (
+        <FinancialManagementPanel
+          role={role}
+          currentProfile={profile}
+          members={members}
+          settlements={settlements}
+          ownBilling={analytics?.billing ?? null}
+          onChanged={loadData}
+          onOpenMarkPaid={setBillingTarget}
+        />
       )}
 
       {activeTab === 'performance' && analytics && (

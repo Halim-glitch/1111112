@@ -452,3 +452,50 @@ export interface SuccessCardSettings {
   animationEnabled: boolean;
   notificationDurationSec: number;
 }
+
+export type FinancialPaymentMethod = 'Cash' | 'UPI' | 'Other';
+export type FinancialTxStatus = 'pending' | 'completed' | 'rejected' | 'cancelled' | 'reversed';
+export type FinancialTxType = 'payment' | 'reversal' | 'adjustment';
+
+export interface FinancialTransaction {
+  id: string;
+  txn_code: string;
+  paid_by: string;
+  received_by: string;
+  sender_role: string;
+  receiver_role: string;
+  amount: number;
+  payment_method: FinancialPaymentMethod;
+  reference_utr: string;
+  notes: string;
+  status: FinancialTxStatus;
+  txn_type: FinancialTxType;
+  reversed_tx_id: string | null;
+  idempotency_key: string | null;
+  legacy_settlement_id: string | null;
+  payment_date: string;
+  payment_time: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FinancialAuditLog {
+  id: number;
+  transaction_id: string;
+  action: string;
+  changed_by: string | null;
+  reason: string;
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface CollectionFollowup {
+  id: string;
+  account_id: string;
+  created_by: string | null;
+  follow_up_note: string;
+  next_follow_up_date: string | null;
+  created_at: string;
+}
