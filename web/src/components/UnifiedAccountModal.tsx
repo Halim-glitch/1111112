@@ -135,11 +135,11 @@ export function UnifiedAccountModal({
       <div className="glass-card modal-box" style={{ maxWidth: 540 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>
-            <h3 id="unified-create-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: '#0f172a' }}>
-              <UserPlus size={18} color="#2563eb" />
+            <h3 id="unified-create-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-primary)' }}>
+              <UserPlus size={18} color="var(--cyan)" />
               Unified Account Creation
             </h3>
-            <p style={{ margin: '3px 0 0', fontSize: 12, color: '#475569' }}>
+            <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
               Create and assign accounts under existing Tatkal Pro hierarchy rules.
             </p>
           </div>
@@ -151,7 +151,7 @@ export function UnifiedAccountModal({
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Account Type / Role
               </label>
               <select
@@ -167,12 +167,12 @@ export function UnifiedAccountModal({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Account Status
               </label>
               <div
-                className="input-field"
-                style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46', fontWeight: 700 }}
+                className="input-field status-chip-ok"
+                style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
               >
                 <CheckCircle2 size={14} /> {accountStatus === 'active' ? 'Active' : 'Inactive'}
               </div>
@@ -180,13 +180,13 @@ export function UnifiedAccountModal({
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
               Parent Account ({ROLE_LABEL_MAP[requiredParentRole]})
             </label>
             {role === 'admin' ? (
               <div
-                className="input-field"
-                style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}
+                className="input-field parent-chip-owner"
+                style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}
               >
                 <ShieldCheck size={14} /> Owner (@{ownerUsername || 'owner'})
               </div>
@@ -246,7 +246,7 @@ export function UnifiedAccountModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Account Name
               </label>
               <input
@@ -260,7 +260,7 @@ export function UnifiedAccountModal({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Username (Login ID)
               </label>
               <input
@@ -279,7 +279,7 @@ export function UnifiedAccountModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Password (min 6 chars)
               </label>
               <div style={{ position: 'relative' }}>
@@ -316,7 +316,7 @@ export function UnifiedAccountModal({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Confirm Password
               </label>
               <input
@@ -333,7 +333,7 @@ export function UnifiedAccountModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Initial Balance (₹)
               </label>
               <input
@@ -354,7 +354,7 @@ export function UnifiedAccountModal({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Per-Key Rate (₹)
               </label>
               <input
@@ -375,7 +375,7 @@ export function UnifiedAccountModal({
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 }}>
                 Quota (Avail: {availableQuota})
               </label>
               <input

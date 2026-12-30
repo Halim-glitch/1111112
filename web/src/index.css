@@ -1071,6 +1071,59 @@ select.input-field {
   gap: 14px;
 }
 
+@media (min-width: 1024px) {
+  .owner-role-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.dash-sidebar-nav-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.pill {
+  white-space: nowrap;
+}
+
+.data-table .btn-sm {
+  white-space: nowrap;
+}
+
+.welcome-banner-card {
+  background: linear-gradient(125deg, #ecfdf5, #eff6ff 55%, #f5f3ff);
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+.portal-summary-strip {
+  border-color: #bae6fd;
+  background: #f0f9ff;
+}
+
+.portal-notice-card {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.portal-notice-card.portal-notice-due {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.status-chip-ok {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.parent-chip-owner {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+
 .owner-role-card {
   position: relative;
   text-align: left;
@@ -1093,37 +1146,44 @@ select.input-field {
 
 .owner-card-indigo {
   border-top: 3px solid #4f46e5;
-  background: linear-gradient(180deg, #eef2ff 0%, #ffffff 34%);
+  border-color: #c7d2fe;
+  background: linear-gradient(160deg, #eef2ff 0%, #e0e7ff 100%);
 }
 
 .owner-card-emerald {
   border-top: 3px solid #059669;
-  background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 34%);
+  border-color: #a7f3d0;
+  background: linear-gradient(160deg, #ecfdf5 0%, #d1fae5 100%);
 }
 
 .owner-card-amber {
   border-top: 3px solid #d97706;
-  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 34%);
+  border-color: #fde68a;
+  background: linear-gradient(160deg, #fffbeb 0%, #fef3c7 100%);
 }
 
 .owner-card-slate {
   border-top: 3px solid #475569;
-  background: linear-gradient(180deg, #f1f5f9 0%, #ffffff 34%);
+  border-color: #cbd5e1;
+  background: linear-gradient(160deg, #f8fafc 0%, #e2e8f0 100%);
 }
 
 .owner-card-purple {
   border-top: 3px solid #7c3aed;
-  background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 34%);
+  border-color: #ddd6fe;
+  background: linear-gradient(160deg, #f5f3ff 0%, #ede9fe 100%);
 }
 
 .owner-card-cyan {
   border-top: 3px solid #0891b2;
-  background: linear-gradient(180deg, #ecfeff 0%, #ffffff 34%);
+  border-color: #a5f3fc;
+  background: linear-gradient(160deg, #ecfeff 0%, #cffafe 100%);
 }
 
 .owner-card-rose {
   border-top: 3px solid #e11d48;
-  background: linear-gradient(180deg, #fff1f2 0%, #ffffff 34%);
+  border-color: #fecdd3;
+  background: linear-gradient(160deg, #fff1f2 0%, #ffe4e6 100%);
 }
 
 /* Slate & Charcoal Dark Theme ([data-theme="dark"]) — non-black high-contrast surfaces */
@@ -1209,6 +1269,11 @@ select.input-field {
   color: #94a3b8;
 }
 
+:root[data-theme="dark"] .table-wrap {
+  background: #1e293b;
+  border-color: #334155;
+}
+
 :root[data-theme="dark"] .data-table th,
 :root[data-theme="dark"] .dashboard-colorful .data-table thead th {
   background: #0f172a;
@@ -1217,13 +1282,56 @@ select.input-field {
 }
 
 :root[data-theme="dark"] .data-table td {
+  background: #1e293b;
   border-bottom-color: #334155;
   color: #e2e8f0;
 }
 
 :root[data-theme="dark"] .data-table tr:hover td {
-  background: rgba(51, 65, 85, 0.45);
+  background: #273549;
 }
+
+:root[data-theme="dark"] .welcome-banner-card {
+  background: linear-gradient(125deg, rgba(16, 185, 129, 0.16), rgba(37, 99, 235, 0.18) 55%, rgba(124, 58, 237, 0.18));
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .portal-summary-strip {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .portal-notice-card {
+  background: rgba(30, 58, 138, 0.28);
+  border-color: #3b82f6;
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .portal-notice-card.portal-notice-due {
+  background: rgba(146, 64, 14, 0.28);
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+:root[data-theme="dark"] .status-chip-ok {
+  background: rgba(5, 150, 105, 0.22);
+  border-color: #10b981;
+  color: #a7f3d0;
+}
+
+:root[data-theme="dark"] .parent-chip-owner {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: #3b82f6;
+  color: #bfdbfe;
+}
+
+:root[data-theme="dark"] .pill-role-owner { background: rgba(124, 58, 237, 0.25); color: #ddd6fe; border-color: #8b5cf6; }
+:root[data-theme="dark"] .pill-role-admin { background: rgba(37, 99, 235, 0.25); color: #bfdbfe; border-color: #3b82f6; }
+:root[data-theme="dark"] .pill-role-master { background: rgba(5, 150, 105, 0.25); color: #a7f3d0; border-color: #10b981; }
+:root[data-theme="dark"] .pill-role-super_seller { background: rgba(217, 119, 6, 0.25); color: #fde68a; border-color: #f59e0b; }
+:root[data-theme="dark"] .pill-role-seller { background: rgba(71, 85, 105, 0.35); color: #e2e8f0; border-color: #64748b; }
 
 :root[data-theme="dark"] .btn-secondary {
   background: #334155;

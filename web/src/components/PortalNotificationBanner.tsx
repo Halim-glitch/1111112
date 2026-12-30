@@ -80,7 +80,7 @@ export function PortalNotificationBanner({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
       {(summaryStats || hasRate || hasLinks) && (
         <div
-          className="glass-card"
+          className="glass-card portal-summary-strip"
           style={{
             padding: '10px 14px',
             display: 'flex',
@@ -88,8 +88,6 @@ export function PortalNotificationBanner({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
-            borderColor: '#bae6fd',
-            background: '#f0f9ff',
           }}
         >
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, fontSize: 12.5 }}>
@@ -150,7 +148,7 @@ export function PortalNotificationBanner({
         return (
           <div
             key={n.id}
-            className="glass-card"
+            className={`glass-card ${isDue ? 'portal-notice-card portal-notice-due' : 'portal-notice-card'}`}
             role="status"
             style={{
               padding: '10px 14px',
@@ -159,8 +157,6 @@ export function PortalNotificationBanner({
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,
-              borderColor: isDue ? '#fcd34d' : '#bfdbfe',
-              background: isDue ? '#fffbeb' : '#eff6ff',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

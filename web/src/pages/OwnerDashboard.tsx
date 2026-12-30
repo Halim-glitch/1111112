@@ -496,8 +496,8 @@ export function OwnerDashboard() {
           <section className="glass-card" style={{ padding: 18 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Account Overview &amp; Role Summary</h2>
-                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#475569' }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>Account Overview &amp; Role Summary</h2>
+                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                   Click any tier card to jump straight to that directory, or create a new account.
                 </p>
               </div>
@@ -527,7 +527,7 @@ export function OwnerDashboard() {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       {c.label}
                     </span>
                     <span className={`pill pill-role-${c.role}`} style={{ fontSize: 10.5, padding: '2px 8px' }}>
@@ -535,9 +535,9 @@ export function OwnerDashboard() {
                     </span>
                   </div>
                   <div style={{ fontSize: 28, fontWeight: 800, color: c.accent, lineHeight: 1.1 }}>{c.count}</div>
-                  <div style={{ marginTop: 8, fontSize: 12, color: '#475569', display: 'flex', gap: 10 }}>
-                    <span style={{ color: '#059669', fontWeight: 700 }}>Active: {c.activeCount}</span>
-                    <span style={{ color: c.blockedCount > 0 ? '#dc2626' : '#64748b', fontWeight: 600 }}>Blocked: {c.blockedCount}</span>
+                  <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)', display: 'flex', gap: 10 }}>
+                    <span style={{ color: 'var(--ok)', fontWeight: 700 }}>Active: {c.activeCount}</span>
+                    <span style={{ color: c.blockedCount > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 600 }}>Blocked: {c.blockedCount}</span>
                   </div>
                 </button>
               ))}
@@ -580,26 +580,26 @@ export function OwnerDashboard() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
             <section className="glass-card owner-card-emerald" style={{ padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#065f46' }}>Today&apos;s Sales</h3>
+                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: 'var(--ok)' }}>Today&apos;s Sales</h3>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('invoices')}>
                   View Ledger
                 </button>
               </div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669' }}>₹{todaysSalesAmount.toLocaleString('en-IN')}</div>
-              <div style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>
+              <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--ok)' }}>₹{todaysSalesAmount.toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {todaysSettlements.length} payment receipt(s) today • {todaysKeys.length} key(s) generated today
               </div>
             </section>
 
             <section className="glass-card owner-card-indigo" style={{ padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#1e3a8a' }}>Incoming Payments</h3>
+                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: 'var(--cyan)' }}>Incoming Payments</h3>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('invoices')}>
                   Receipts ({settlements.length})
                 </button>
               </div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: '#2563eb' }}>₹{totalIncomingPaid.toLocaleString('en-IN')}</div>
-              <div style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>
+              <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--cyan)' }}>₹{totalIncomingPaid.toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {settlements.length === 0
                   ? 'No incoming payments recorded yet.'
                   : `Latest: ₹${Number(settlements[0].amount_paid || 0).toLocaleString('en-IN')} (${memberById.get(settlements[0].user_id)?.full_name || 'Account'})`}
@@ -608,15 +608,15 @@ export function OwnerDashboard() {
 
             <section className="glass-card owner-card-amber" style={{ padding: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#92400e' }}>Pending Payments &amp; Dues</h3>
+                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: 'var(--warn)' }}>Pending Payments &amp; Dues</h3>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('invoices')}>
                   Manage Dues
                 </button>
               </div>
-              <div style={{ fontSize: 24, fontWeight: 800, color: totalPendingDueAmount > 0 ? '#d97706' : '#059669' }}>
+              <div style={{ fontSize: 24, fontWeight: 800, color: totalPendingDueAmount > 0 ? 'var(--warn)' : 'var(--ok)' }}>
                 ₹{totalPendingDueAmount.toLocaleString('en-IN')}
               </div>
-              <div style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {pendingDueMembers.length} account(s) with outstanding dues
               </div>
             </section>

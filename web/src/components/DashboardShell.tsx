@@ -281,7 +281,6 @@ export function DashboardShell({
 
           <nav
             className={`dash-sidebar-nav-wrap ${mobileNavOpen ? '' : 'is-collapsed-mobile'}`}
-            style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}
           >
             {groupedNav.map((group) => {
               const hasMultipleGroups = groupedNav.length > 1;
@@ -532,7 +531,7 @@ export function DashboardShell({
 
           {profile && (
             <div
-              className="glass-card"
+              className="glass-card welcome-banner-card"
               role="status"
               style={{
                 padding: '12px 16px',
@@ -542,8 +541,6 @@ export function DashboardShell({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 10,
-                background: 'linear-gradient(125deg, #ecfdf5, #eff6ff 55%, #f5f3ff)',
-                borderColor: 'rgba(56, 189, 248, 0.38)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
