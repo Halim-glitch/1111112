@@ -62,7 +62,7 @@ import {
   type OwnerBrandingConfig,
 } from '../components/BrandLogo';
 import { HierarchyTree } from '../components/HierarchyTree';
-import { CreateChildModal } from '../components/CreateChildModal';
+import { UnifiedAccountModal } from '../components/UnifiedAccountModal';
 import { QuotaModal } from '../components/QuotaModal';
 import { ResetChildPasswordModal } from '../components/ResetChildPasswordModal';
 import { LicenseManagementPanel } from '../components/LicenseManagementPanel';
@@ -97,6 +97,11 @@ export function OwnerDashboard() {
 
   const [globalSearch, setGlobalSearch] = useState('');
   const [showCreateAdmin, setShowCreateAdmin] = useState(false);
+  const [createDefaultRole, setCreateDefaultRole] = useState<'admin' | 'master' | 'super_seller' | 'seller'>('admin');
+  const [finRoleFilter, setFinRoleFilter] = useState<'all' | 'admin' | 'master' | 'super_seller' | 'seller'>('all');
+  const [finStatusFilter, setFinStatusFilter] = useState<'all' | 'due' | 'settled'>('all');
+  const [finDateFilter, setFinDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all');
+  const [finSearch, setFinSearch] = useState('');
   const [quotaTarget, setQuotaTarget] = useState<MemberBreakdown | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<MemberBreakdown | null>(null);
   const [blockTarget, setBlockTarget] = useState<MemberBreakdown | null>(null);
@@ -430,8 +435,115 @@ export function OwnerDashboard() {
       {error && <div className="pill pill-danger" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{error}</div>}
       {notice && <div className="pill pill-ok" style={{ padding: '9px 14px', borderRadius: 10, marginBottom: 14 }}>{notice}</div>}
 
-      {activeTab === 'overview' && analytics && (
+      {activeTab === 'overview' && analytics && (() => {
+        const nowDay = new Date().toISOString().slice(0, 10);
+        const todaysSettlements = settlements.filter((s) => String(s.created_at || '').slice(0, 10) === nowDay);
+        const todaysKeys = licenses.filter((l) => String(l.created_at || '').slice(0, 10) === nowDay);
+        const todaysSalesAmount = todaysSettlements.reduce((acc, s) => acc + Number(s.amount_paid || 0), 0);
+        const pendingDueMembers = members.filter((m) => m.role !== 'owner' && Number(m.billing?.due_amount || 0) > 0);
+        const totalPendingDueAmount = pendingDueMembers.reduce((acc, m) => acc + Number(m.billing?.due_amount || 0), 0);
+        const totalIncomingPaid = settlements.reduce((acc, s) => acc + Number(s.amount_paid || 0), 0);
+        const memberById = new Map(members.map((m) => [m.id, m]));
+        const roleSummaryCards: Array<{
+          role: 'admin' | 'master' | 'super_seller' | 'seller';
+          label: string;
+          count: number;
+          activeCount: number;
+          blockedCount: number;
+          cardClass: string;
+          accent: string;
+        }> = [
+          {
+            role: 'admin',
+            label: 'Total Admins',
+            count: analytics.users.admin,
+            activeCount: members.filter((m) => m.role === 'admin' && m.is_active).length,
+            blockedCount: members.filter((m) => m.role === 'admin' && !m.is_active).length,
+            cardClass: 'owner-card-indigo',
+            accent: '#4f46e5',
+          },
+          {
+            role: 'master',
+            label: 'Total Masters',
+            count: analytics.users.master,
+            activeCount: members.filter((m) => m.role === 'master' && m.is_active).length,
+            blockedCount: members.filter((m) => m.role === 'master' && !m.is_active).length,
+            cardClass: 'owner-card-emerald',
+            accent: '#059669',
+          },
+          {
+            role: 'super_seller',
+            label: 'Total Super Sellers',
+            count: analytics.users.super_seller,
+            activeCount: members.filter((m) => m.role === 'super_seller' && m.is_active).length,
+            blockedCount: members.filter((m) => m.role === 'super_seller' && !m.is_active).length,
+            cardClass: 'owner-card-amber',
+            accent: '#d97706',
+          },
+          {
+            role: 'seller',
+            label: 'Total Sellers',
+            count: analytics.users.seller,
+            activeCount: members.filter((m) => m.role === 'seller' && m.is_active).length,
+            blockedCount: members.filter((m) => m.role === 'seller' && !m.is_active).length,
+            cardClass: 'owner-card-slate',
+            accent: '#475569',
+          },
+        ];
+
+        return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="glass-card" style={{ padding: 18 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Account Overview &amp; Role Summary</h2>
+                <p style={{ margin: '3px 0 0', fontSize: 12.5, color: '#475569' }}>
+                  Click any tier card to jump straight to that directory, or create a new account.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setCreateDefaultRole('admin');
+                  setShowCreateAdmin(true);
+                }}
+              >
+                <UserPlus size={14} /> Create Account
+              </button>
+            </div>
+
+            <div className="owner-role-grid">
+              {roleSummaryCards.map((c) => (
+                <button
+                  key={c.role}
+                  type="button"
+                  className={`owner-role-card ${c.cardClass}`}
+                  onClick={() => {
+                    setInspectedAdminId(null);
+                    setDirectoryTab(c.role);
+                    setDirectorySearch('');
+                    setActiveTab('branches');
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      {c.label}
+                    </span>
+                    <span className={`pill pill-role-${c.role}`} style={{ fontSize: 10.5, padding: '2px 8px' }}>
+                      {ROLE_LABEL_MAP[c.role]}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 28, fontWeight: 800, color: c.accent, lineHeight: 1.1 }}>{c.count}</div>
+                  <div style={{ marginTop: 8, fontSize: 12, color: '#475569', display: 'flex', gap: 10 }}>
+                    <span style={{ color: '#059669', fontWeight: 700 }}>Active: {c.activeCount}</span>
+                    <span style={{ color: c.blockedCount > 0 ? '#dc2626' : '#64748b', fontWeight: 600 }}>Blocked: {c.blockedCount}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+
           <div className="stat-grid">
             <div className="stat-tile">
               <div className="stat-label">Total Users</div>
@@ -463,6 +575,51 @@ export function OwnerDashboard() {
                 OK {analytics.verification_successes} • Failures {analytics.verification_failures}
               </div>
             </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+            <section className="glass-card owner-card-emerald" style={{ padding: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#065f46' }}>Today&apos;s Sales</h3>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('invoices')}>
+                  View Ledger
+                </button>
+              </div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#059669' }}>₹{todaysSalesAmount.toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>
+                {todaysSettlements.length} payment receipt(s) today • {todaysKeys.length} key(s) generated today
+              </div>
+            </section>
+
+            <section className="glass-card owner-card-indigo" style={{ padding: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#1e3a8a' }}>Incoming Payments</h3>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('invoices')}>
+                  Receipts ({settlements.length})
+                </button>
+              </div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#2563eb' }}>₹{totalIncomingPaid.toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>
+                {settlements.length === 0
+                  ? 'No incoming payments recorded yet.'
+                  : `Latest: ₹${Number(settlements[0].amount_paid || 0).toLocaleString('en-IN')} (${memberById.get(settlements[0].user_id)?.full_name || 'Account'})`}
+              </div>
+            </section>
+
+            <section className="glass-card owner-card-amber" style={{ padding: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: '#92400e' }}>Pending Payments &amp; Dues</h3>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActiveTab('invoices')}>
+                  Manage Dues
+                </button>
+              </div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: totalPendingDueAmount > 0 ? '#d97706' : '#059669' }}>
+                ₹{totalPendingDueAmount.toLocaleString('en-IN')}
+              </div>
+              <div style={{ fontSize: 12, color: '#475569', marginTop: 6 }}>
+                {pendingDueMembers.length} account(s) with outstanding dues
+              </div>
+            </section>
           </div>
 
           <section className="glass-card" style={{ padding: 18 }}>
@@ -558,7 +715,8 @@ export function OwnerDashboard() {
             </div>
           </section>
         </div>
-      )}
+        );
+      })()}
 
       {activeTab === 'tree' && profile && (
         <section className="glass-card" style={{ padding: 18 }}>
@@ -821,8 +979,15 @@ export function OwnerDashboard() {
                   Your Owner Balance: <strong style={{ color: 'var(--cyan)' }}>{ownerAvailable}</strong> • Click any <strong>Admin</strong> to inspect their 1:1 branch, downlines, dues &amp; keys.
                 </p>
               </div>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateAdmin(true)}>
-                <UserPlus size={14} /> Create Admin
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setCreateDefaultRole(directoryTab === 'customers' ? 'admin' : directoryTab);
+                  setShowCreateAdmin(true);
+                }}
+              >
+                <UserPlus size={14} /> Create Account
               </button>
             </div>
 
@@ -1191,48 +1356,122 @@ export function OwnerDashboard() {
         const dueMembers = members.filter((m) => m.role !== 'owner');
         const totalPaid = settlements.reduce((acc, s) => acc + Number(s.amount_paid || 0), 0);
         const totalPendingDue = dueMembers.reduce((acc, m) => acc + Math.max(0, Number(m.billing?.due_amount || 0)), 0);
+
+        const nowMs = Date.now();
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const matchesDate = (iso?: string | null) => {
+          if (finDateFilter === 'all') return true;
+          if (!iso) return false;
+          if (finDateFilter === 'today') return iso.slice(0, 10) === todayStr;
+          const diffDays = (nowMs - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
+          return finDateFilter === '7d' ? diffDays <= 7 : diffDays <= 30;
+        };
+
+        const qFin = finSearch.trim().toLowerCase();
+        const filteredDueMembers = dueMembers.filter((m) => {
+          if (finRoleFilter !== 'all' && m.role !== finRoleFilter) return false;
+          const due = Number(m.billing?.due_amount || 0);
+          if (finStatusFilter === 'due' && due <= 0) return false;
+          if (finStatusFilter === 'settled' && due > 0) return false;
+          if (qFin) {
+            const hay = `${formatUsername(m.email)} ${m.full_name} ${m.role}`.toLowerCase();
+            if (!hay.includes(qFin)) return false;
+          }
+          return true;
+        });
+
+        const pendingOnlyMembers = filteredDueMembers.filter((m) => Number(m.billing?.due_amount || 0) > 0);
+        const filteredSettlements = settlements.filter((s) => {
+          const target = memberMap.get(s.user_id);
+          if (finRoleFilter !== 'all' && target?.role !== finRoleFilter) return false;
+          if (!matchesDate(s.created_at)) return false;
+          if (qFin) {
+            const ref = `INV-${String(s.id).padStart(4, '0')}`.toLowerCase();
+            const hay = `${ref} ${target ? formatUsername(target.email) : ''} ${target?.full_name || ''} ${s.notes || ''}`.toLowerCase();
+            if (!hay.includes(qFin)) return false;
+          }
+          return true;
+        });
+
+        const todaysSettlements = settlements.filter((s) => String(s.created_at || '').slice(0, 10) === todayStr);
+        const todaysSalesTotal = todaysSettlements.reduce((acc, s) => acc + Number(s.amount_paid || 0), 0);
+
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="stat-grid">
-              <div className="stat-tile">
-                <div className="stat-label">Total Paid (Invoices)</div>
-                <div className="stat-value" style={{ color: '#059669' }}>₹{totalPaid.toLocaleString()}</div>
+              <div className="stat-tile owner-card-emerald">
+                <div className="stat-label">Today&apos;s Sales</div>
+                <div className="stat-value" style={{ color: '#059669' }}>₹{todaysSalesTotal.toLocaleString('en-IN')}</div>
+                <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{todaysSettlements.length} transaction(s) today</div>
               </div>
-              <div className="stat-tile">
+              <div className="stat-tile owner-card-indigo">
+                <div className="stat-label">Total Paid (Incoming)</div>
+                <div className="stat-value" style={{ color: '#2563eb' }}>₹{totalPaid.toLocaleString('en-IN')}</div>
+                <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>{settlements.length} recorded invoice(s)</div>
+              </div>
+              <div className="stat-tile owner-card-amber">
                 <div className="stat-label">Pending Dues Across Hierarchy</div>
                 <div className="stat-value" style={{ color: totalPendingDue > 0 ? '#d97706' : '#059669' }}>
-                  ₹{totalPendingDue.toLocaleString()}
+                  ₹{totalPendingDue.toLocaleString('en-IN')}
                 </div>
-              </div>
-              <div className="stat-tile">
-                <div className="stat-label">Recorded Invoices</div>
-                <div className="stat-value">{settlements.length}</div>
+                <div style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }}>
+                  {dueMembers.filter((m) => Number(m.billing?.due_amount || 0) > 0).length} account(s) pending
+                </div>
               </div>
             </div>
 
-            <section className="glass-card partition-card partition-card--dues" style={{ padding: 18 }}>
+            <section className="glass-card" style={{ padding: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                <input
+                  className="input-field"
+                  placeholder="Search account or INV ref…"
+                  value={finSearch}
+                  onChange={(e) => setFinSearch(e.target.value)}
+                />
+                <select className="input-field" value={finRoleFilter} onChange={(e) => setFinRoleFilter(e.target.value as typeof finRoleFilter)}>
+                  <option value="all">All Account Roles</option>
+                  <option value="admin">Admins</option>
+                  <option value="master">Masters</option>
+                  <option value="super_seller">Super Sellers</option>
+                  <option value="seller">Sellers</option>
+                </select>
+                <select className="input-field" value={finStatusFilter} onChange={(e) => setFinStatusFilter(e.target.value as typeof finStatusFilter)}>
+                  <option value="all">All Payment Statuses</option>
+                  <option value="due">Pending / Due Only</option>
+                  <option value="settled">Settled / Paid Only</option>
+                </select>
+                <select className="input-field" value={finDateFilter} onChange={(e) => setFinDateFilter(e.target.value as typeof finDateFilter)}>
+                  <option value="all">All Dates</option>
+                  <option value="today">Today</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                </select>
+              </div>
+            </section>
+
+            <section className="glass-card owner-card-amber" style={{ padding: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Pending Dues Ledger</h2>
-                <span className="pill pill-role-owner">DUE BALANCES</span>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#92400e' }}>
+                  Pending Payments ({pendingOnlyMembers.length})
+                </h2>
+                <span className="pill pill-warn">ATTENTION REQUIRED</span>
               </div>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
-                    <tr><th>Account</th><th>Role</th><th>Wallet Balance</th><th>Key Rate</th><th>Pending Due</th><th>Action</th></tr>
+                    <tr><th>Account</th><th>Role</th><th>Pending Amount</th><th>Key Rate</th><th>Status</th><th>Action</th></tr>
                   </thead>
                   <tbody>
-                    {dueMembers.length === 0 ? (
-                      <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No downline accounts.</td></tr>
+                    {pendingOnlyMembers.length === 0 ? (
+                      <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No pending dues match the current filters.</td></tr>
                     ) : (
-                      dueMembers.map((m) => (
+                      pendingOnlyMembers.map((m) => (
                         <tr key={m.id}>
                           <td><strong>@{formatUsername(m.email)}</strong> <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>({m.full_name})</span></td>
                           <td><span className={`pill pill-role-${m.role}`}>{ROLE_LABEL_MAP[m.role]}</span></td>
-                          <td>₹{Number(m.billing?.wallet_credit_remaining ?? m.initial_balance ?? 0).toLocaleString()}</td>
+                          <td style={{ fontWeight: 800, color: '#d97706' }}>₹{Number(m.billing?.due_amount || 0).toLocaleString('en-IN')}</td>
                           <td>{m.billing?.rate_per_key != null ? `₹${Number(m.billing.rate_per_key)}` : '—'}</td>
-                          <td style={{ fontWeight: 800, color: Number(m.billing?.due_amount || 0) > 0 ? '#d97706' : '#059669' }}>
-                            ₹{Number(m.billing?.due_amount || 0).toLocaleString()}
-                          </td>
+                          <td><span className="pill pill-warn">DUE</span></td>
                           <td>
                             <button type="button" className="btn btn-primary btn-sm" onClick={() => setBillingTarget(m)}>
                               <Wallet size={12} /> Settle / Mark Paid
@@ -1246,9 +1485,53 @@ export function OwnerDashboard() {
               </div>
             </section>
 
+            <section className="glass-card partition-card partition-card--dues" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>User-Wise Dues Ledger ({filteredDueMembers.length})</h2>
+                <span className="pill pill-role-owner">DUE BALANCES</span>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>Account</th><th>Role</th><th>Wallet Balance</th><th>Key Rate</th><th>Pending Due</th><th>Status</th><th>Action</th></tr>
+                  </thead>
+                  <tbody>
+                    {filteredDueMembers.length === 0 ? (
+                      <tr><td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No accounts match the current filters.</td></tr>
+                    ) : (
+                      filteredDueMembers.map((m) => {
+                        const dueVal = Number(m.billing?.due_amount || 0);
+                        return (
+                        <tr key={m.id}>
+                          <td><strong>@{formatUsername(m.email)}</strong> <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>({m.full_name})</span></td>
+                          <td><span className={`pill pill-role-${m.role}`}>{ROLE_LABEL_MAP[m.role]}</span></td>
+                          <td>₹{Number(m.billing?.wallet_credit_remaining ?? m.initial_balance ?? 0).toLocaleString()}</td>
+                          <td>{m.billing?.rate_per_key != null ? `₹${Number(m.billing.rate_per_key)}` : '—'}</td>
+                          <td style={{ fontWeight: 800, color: dueVal > 0 ? '#d97706' : '#059669' }}>
+                            ₹{dueVal.toLocaleString()}
+                          </td>
+                          <td>
+                            <span className={`pill ${dueVal > 0 ? 'pill-warn' : 'pill-ok'}`}>
+                              {dueVal > 0 ? 'PENDING' : 'PAID'}
+                            </span>
+                          </td>
+                          <td>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => setBillingTarget(m)}>
+                              <Wallet size={12} /> Settle / Mark Paid
+                            </button>
+                          </td>
+                        </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
             <section className="glass-card partition-card partition-card--rates" style={{ padding: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Payment Invoices History</h2>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Incoming Payments &amp; Invoices History ({filteredSettlements.length})</h2>
                 <span className="pill pill-ok">PAID RECEIPTS</span>
               </div>
               <div className="table-wrap">
@@ -1257,10 +1540,10 @@ export function OwnerDashboard() {
                     <tr><th>Invoice Ref</th><th>Account</th><th>Role</th><th>Amount Paid</th><th>Keys Credited</th><th>Notes</th><th>Date</th><th>Status</th></tr>
                   </thead>
                   <tbody>
-                    {settlements.length === 0 ? (
-                      <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No payment invoices recorded yet.</td></tr>
+                    {filteredSettlements.length === 0 ? (
+                      <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>No payment invoices match the current filters.</td></tr>
                     ) : (
-                      settlements.map((s) => {
+                      filteredSettlements.map((s) => {
                         const target = memberMap.get(s.user_id);
                         return (
                           <tr key={s.id}>
@@ -1822,11 +2105,17 @@ export function OwnerDashboard() {
       )}
 
       {showCreateAdmin && (
-        <CreateChildModal
-          parentRole="owner"
+        <UnifiedAccountModal
+          members={members}
+          ownerUsername={formatUsername(profile?.email)}
           availableQuota={ownerAvailable}
+          defaultRole={createDefaultRole}
           onClose={() => setShowCreateAdmin(false)}
           onCreated={() => void loadData()}
+          onInspectAdmin={(m) => {
+            setActiveTab('branches');
+            setInspectedAdminId(m.id);
+          }}
         />
       )}
 

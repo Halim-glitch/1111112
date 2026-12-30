@@ -704,13 +704,20 @@ select.input-field {
 
 @media (min-width: 921px) {
   .dash-layout {
-    align-items: start;
+    height: 100vh;
+    overflow: hidden;
+    align-items: stretch;
   }
   .dash-sidebar {
     position: sticky;
     top: 0;
     height: 100vh;
     overflow-y: auto;
+  }
+  .dash-main {
+    height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
   .sticky-secondary-panel {
     position: sticky;
@@ -847,13 +854,20 @@ select.input-field {
 
 @media (min-width: 921px) {
   .dash-layout {
-    align-items: start;
+    height: 100vh;
+    overflow: hidden;
+    align-items: stretch;
   }
   .dash-sidebar {
     position: sticky;
     top: 0;
     height: 100vh;
     overflow-y: auto;
+  }
+  .dash-main {
+    height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
   .sticky-secondary-panel {
     position: sticky;
@@ -1048,6 +1062,53 @@ select.input-field {
   height: 9px;
   border-radius: 2px;
   animation: confettiFall 1.6s cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
+}
+
+/* Owner Panel 5-Color Light Theme Accents (Royal Indigo, Emerald, Amber, Slate, Light Neutral) */
+.owner-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.owner-role-card {
+  position: relative;
+  text-align: left;
+  width: 100%;
+  background: linear-gradient(160deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(37, 99, 235, 0.06);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  animation: fadeRiseIn 0.24s ease-out both;
+}
+
+.owner-role-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.12);
+  border-color: #6366f1;
+}
+
+.owner-card-indigo {
+  border-top: 3px solid #4f46e5;
+  background: linear-gradient(180deg, #eef2ff 0%, #ffffff 34%);
+}
+
+.owner-card-emerald {
+  border-top: 3px solid #059669;
+  background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 34%);
+}
+
+.owner-card-amber {
+  border-top: 3px solid #d97706;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 34%);
+}
+
+.owner-card-slate {
+  border-top: 3px solid #475569;
+  background: linear-gradient(180deg, #f1f5f9 0%, #ffffff 34%);
 }
 
 @media (prefers-reduced-motion: reduce) {
