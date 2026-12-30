@@ -320,12 +320,10 @@ export function DashboardShell({
           </nav>
 
           <div
+            className="dash-profile-card"
             style={{
               padding: 13,
               borderRadius: 'var(--radius-md)',
-              background: 'linear-gradient(155deg, #f8fafc, #eff6ff)',
-              border: '1px solid rgba(96, 165, 250, 0.26)',
-              boxShadow: 'inset 0 1px 0 rgba(224, 242, 254, 0.14)',
               display: 'flex',
               flexDirection: 'column',
               gap: 8,

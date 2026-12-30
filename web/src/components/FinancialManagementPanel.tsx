@@ -258,7 +258,9 @@ export function FinancialManagementPanel({
         pendingCount += 1;
       }
       if (tx.status === 'completed' && tx.txn_type === 'payment') {
-        if (currentProfile && tx.received_by === currentProfile.id) totalReceived += amt;
+        if (role === 'owner' || (currentProfile && tx.received_by === currentProfile.id)) {
+          totalReceived += amt;
+        }
         if (currentProfile && tx.paid_by === currentProfile.id) totalPaid += amt;
         if (role === 'owner' || (currentProfile && tx.received_by === currentProfile.id)) {
           if ((tx.payment_date || String(tx.created_at).slice(0, 10)) === todayStr) {
@@ -435,10 +437,23 @@ export function FinancialManagementPanel({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {!ledgerMigrated && (
-        <div className="pill pill-warn" style={{ padding: '10px 14px', borderRadius: 10, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <div
+          className="glass-card portal-notice-card portal-notice-due"
+          style={{
+            padding: '10px 14px',
+            borderRadius: 10,
+            fontSize: 12.5,
+            lineHeight: 1.45,
+            whiteSpace: 'normal',
+            overflowWrap: 'anywhere',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <AlertTriangle size={15} />
-            Live DB running in legacy <code>payment_settlements</code> compatibility mode. Apply <code>supabase/migrations/202612300001_tatkal_pro_financial_ledger.sql</code> to enable Cash/UPI pending approvals, reversals &amp; follow-ups.
+            <span>
+              Live DB running in legacy <code>payment_settlements</code> compatibility mode. Apply{' '}
+              <code>supabase/migrations/202612300001_tatkal_pro_financial_ledger.sql</code> to enable Cash/UPI pending approvals, reversals &amp; follow-ups.
+            </span>
           </span>
         </div>
       )}
@@ -847,7 +862,7 @@ export function FinancialManagementPanel({
             </div>
             <div className="stat-tile owner-card-slate">
               <div className="stat-label">Other / Legacy Completed</div>
-              <div className="stat-value">₹{summaryMetrics.otherTotal.toLocaleString('en-IN')}</div>
+              <div className="stat-value" style={{ color: 'var(--text-primary)' }}>₹{summaryMetrics.otherTotal.toLocaleString('en-IN')}</div>
             </div>
           </div>
         </section>
