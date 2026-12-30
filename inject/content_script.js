@@ -115,16 +115,34 @@ function findLanguagePreferenceEnglishBtn() {
         );
     };
 
+    const isMeasuredEnglishBtn = (el) => {
+        if (!el || !el.isConnected) return false;
+        const label = oceanLangBtnText(el);
+        if (!/english/i.test(label) || /hindi|हिंदी/i.test(label)) return false;
+        try {
+            const cs = window.getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+            const r = el.getBoundingClientRect();
+            return r.width >= 20 && r.height >= 16;
+        } catch (_) {
+            return false;
+        }
+    };
+
     const pickEnglish = (root) => {
         const nodes = [...root.querySelectorAll('button, a, span.ui-button-text, .ui-button, input[type="submit"]')];
         for (const btn of nodes) {
             const label = oceanLangBtnText(btn);
-            if (/^english$/i.test(label)) return btn.closest('button, a, .ui-button') || btn;
+            if (/^english$/i.test(label)) {
+                const target = btn.closest('button, a, .ui-button') || btn;
+                if (isMeasuredEnglishBtn(target)) return target;
+            }
         }
         for (const btn of nodes) {
             const label = oceanLangBtnText(btn);
             if (/english/i.test(label) && !/hindi|à¤¹à¤¿à¤‚à¤¦à¥€/i.test(label)) {
-                return btn.closest('button, a, .ui-button') || btn;
+                const target = btn.closest('button, a, .ui-button') || btn;
+                if (isMeasuredEnglishBtn(target)) return target;
             }
         }
         return null;
@@ -140,6 +158,7 @@ function findLanguagePreferenceEnglishBtn() {
     const allBtns = [...document.querySelectorAll('button, a.btn, .ui-button')];
     for (const btn of allBtns) {
         if (!/^english$/i.test(oceanLangBtnText(btn))) continue;
+        if (!isMeasuredEnglishBtn(btn)) continue;
         const parent = btn.closest('div, section, form, [role="dialog"]') || btn.parentElement;
         if (!parent) continue;
         const pt = oceanLangBtnText(parent).toLowerCase();
@@ -154,15 +173,79 @@ function findLanguagePreferenceEnglishBtn() {
     return null;
 }
 
+function oceanShowClickCircle(cx, cy, label) {
+    try {
+        let ring = document.getElementById('ocean-step-cursor');
+        if (!ring) {
+            ring = document.createElement('div');
+            ring.id = 'ocean-step-cursor';
+            ring.style.cssText = [
+                'position:fixed',
+                'z-index:2147483647',
+                'width:34px',
+                'height:34px',
+                'margin-left:-17px',
+                'margin-top:-17px',
+                'border-radius:9999px',
+                'border:3px solid #ec4899',
+                'background:rgba(236,72,153,0.18)',
+                'box-shadow:0 0 0 4px rgba(37,99,235,0.28)',
+                'pointer-events:none',
+                'transition:left 160ms ease, top 160ms ease, transform 120ms ease',
+            ].join(';');
+            const dot = document.createElement('div');
+            dot.style.cssText =
+                'position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:9999px;background:#ec4899;';
+            ring.appendChild(dot);
+            document.documentElement.appendChild(ring);
+        }
+        ring.style.left = `${Math.round(cx)}px`;
+        ring.style.top = `${Math.round(cy)}px`;
+        ring.style.transform = 'scale(1.08)';
+        ring.setAttribute('data-step-label', String(label || ''));
+        setTimeout(() => {
+            try {
+                ring.style.transform = 'scale(0.92)';
+            } catch (_) {}
+        }, 120);
+    } catch (_) {}
+}
+
 async function clickLanguagePreferencePopup() {
     const btn = findLanguagePreferenceEnglishBtn();
     if (!btn) return false;
 
-    console.log('[OCEAN nget] Language popup  -  clicking English...');
+    try {
+        btn.scrollIntoView({ block: 'center', inline: 'center' });
+    } catch (_) {}
+    await new Promise((r) => setTimeout(r, 80));
+
+    const rect = btn.getBoundingClientRect();
+    if (!rect || rect.width < 20 || rect.height < 16) {
+        console.warn('[OCEAN nget] Language popup — English button box too small:', rect);
+        return false;
+    }
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    oceanShowClickCircle(cx, cy, 'STEP1:English');
+    console.log(
+        `[OCEAN nget] STEP1 English click (w=${Math.round(rect.width)} h=${Math.round(rect.height)} cx=${Math.round(cx)} cy=${Math.round(cy)}) ts=${new Date().toISOString()}`
+    );
+    const hit = document.elementFromPoint(cx, cy);
+    if (hit && hit !== btn && !btn.contains(hit)) {
+        console.warn('[OCEAN nget] Language popup — center hit-test obscured, using direct .click()');
+        try {
+            btn.click();
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
     try {
         const sel = typeof markTempId === 'function' ? markTempId(btn, 'ocean-lang-en') : null;
         if (sel && typeof debuggerClick === 'function') {
-            await debuggerClick(sel);
+            await debuggerClick(sel, 50, 50);
         } else {
             btn.click();
         }
@@ -2025,7 +2108,16 @@ async function loadLoginDetails() {
     oceanLog('Filling login (verify click/fill)...');
 
     const userIdSelector = "app-login input[formcontrolname='userid'], input[formcontrolname='userid'], #userid, input[formcontrolname='userId']";
-    const passwordSelector = "app-login input[formcontrolname='password'], input[formcontrolname='password'], #password";
+    const passwordSelector = "app-login input[formcontrolname='password'], input[formcontrolname='password'], #password, app-login input[type='password'], input[type='password']";
+
+    const pickVisibleInput = (sel) => {
+        const list = [...document.querySelectorAll(sel)];
+        return (
+            list.find((el) => isOceanVisible(el) && el.offsetWidth > 0 && el.offsetHeight > 0) ||
+            list[0] ||
+            null
+        );
+    };
 
     try {
         if (!isLoginFormOpen()) {
@@ -2044,8 +2136,8 @@ async function loadLoginDetails() {
             return;
         }
 
-        const userEl = document.querySelector(userIdSelector);
-        const passEl = document.querySelector(passwordSelector);
+        const userEl = pickVisibleInput(userIdSelector);
+        const passEl = pickVisibleInput(passwordSelector);
         if (!userEl || (!manualLogin && !passEl)) {
             oceanLog('userid/password inputs not found', 'error');
             window.__OCEAN_LOGIN_FILLING__ = false;
@@ -2840,9 +2932,6 @@ async function oceanVerifyClick(el, label) {
     try {
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         await debuggerClick(sel, 50, 55);
-        try {
-            el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-        } catch (_) {}
         oceanLog('VERIFY click OK  -  ' + label);
         return true;
     } catch (e) {
@@ -2867,17 +2956,27 @@ async function oceanVerifyFill(selector, expected, label) {
         oceanLog('VERIFY fill OK  -  ' + label + ' len=' + got.length);
         return true;
     }
-    oceanLog('VERIFY fill mismatch  -  ' + label + ' gotLen=' + got.length + ' retry', 'warn');
+    oceanLog('VERIFY fill mismatch  -  ' + label + ' gotLen=' + got.length + ' expLen=' + String(expected).length + ' retry', 'warn');
     if (el) {
         try {
             el.focus();
-            el.value = '';
+            const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+            const setVal = (v) => {
+                if (nativeSetter) nativeSetter.call(el, v);
+                else el.value = v;
+            };
+            setVal('');
             el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.value = expected;
+            setVal(String(expected));
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
             el.dispatchEvent(new Event('blur', { bubbles: true }));
         } catch (_) {}
+        await new Promise((r) => setTimeout(r, 120));
+        if (String(el.value || '') === String(expected)) {
+            oceanLog('VERIFY fill OK after native setter  -  ' + label + ' len=' + String(expected).length);
+            return true;
+        }
     }
     await debuggerType(selector, expected);
     await new Promise((r) => setTimeout(r, 200));
@@ -2887,7 +2986,8 @@ async function oceanVerifyFill(selector, expected, label) {
         oceanLog('VERIFY fill OK after retry  -  ' + label);
         return true;
     }
-    oceanLog('VERIFY fill FAIL  -  ' + label, 'error');
+    const dim = el2 ? `${Math.round(el2.offsetWidth)}x${Math.round(el2.offsetHeight)}` : 'missing';
+    oceanLog(`VERIFY fill FAIL  -  ${label} (gotLen=${got2.length} expLen=${String(expected).length} box=${dim})`, 'error');
     return false;
 }
 function oceanReadIrTokens() {
@@ -3002,6 +3102,9 @@ async function dismissIrctcBlockingOverlays() {
         }
         try {
             const clickable = el.closest('a, button') || el;
+            if (el.closest('app-header, .h_head1') || (clickable.tagName === 'A' && clickable.getAttribute('href'))) {
+                continue;
+            }
             oceanLog('closing beta banner');
             clickable.click();
             acted = true;
@@ -3043,16 +3146,34 @@ function oceanNormText(el) {
 }
 
 function findUserIconBtn() {
-    const icon = document.querySelector('i.fa.fa-user, i.fa-user, .fa-user');
-    if (icon) {
+    const isMeasuredProfileTarget = (el) => {
+        if (!el || !el.isConnected) return false;
+        if (!isOceanVisible(el) && el.offsetParent === null) return false;
+        try {
+            const r = el.getBoundingClientRect();
+            if (!r || r.width < 10 || r.height < 12) return false;
+            if (r.right <= 0 || r.bottom <= 0 || r.left >= window.innerWidth || r.top >= window.innerHeight) {
+                return false;
+            }
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            const hit = document.elementFromPoint(cx, cy);
+            return !hit || hit === el || el.contains(hit) || hit.contains(el);
+        } catch (_) {
+            return false;
+        }
+    };
+
+    const icons = [...document.querySelectorAll('i.fa.fa-user, i.fa-user, .fa-user')];
+    for (const icon of icons) {
         const clickable = icon.closest('a, button, span, div') || icon;
-        if (isOceanVisible(clickable) || clickable.offsetParent !== null) return clickable;
+        if (isMeasuredProfileTarget(clickable)) return clickable;
     }
     // Header right user affordance
     const header = document.querySelector('app-header, .h_head1, .navbar');
     if (header) {
         const cand = [...header.querySelectorAll('a, button, span')].find((el) =>
-            el.querySelector?.('i.fa-user, .fa-user')
+            el.querySelector?.('i.fa-user, .fa-user') && isMeasuredProfileTarget(el)
         );
         if (cand) return cand;
     }
@@ -3143,8 +3264,20 @@ async function openUserSidePanel(opts) {
         return true;
     }
 
+    if (typeof findLanguagePreferenceEnglishBtn === 'function' && findLanguagePreferenceEnglishBtn()) {
+        await clickLanguagePreferencePopup();
+        await new Promise((r) => setTimeout(r, 250));
+    }
+
     const userBtn = findUserIconBtn();
     if (userBtn) {
+        const r = userBtn.getBoundingClientRect();
+        const px = Math.round(r.left + r.width / 2);
+        const py = Math.round(r.top + r.height / 2);
+        if (typeof oceanShowClickCircle === 'function') {
+            oceanShowClickCircle(px, py, 'STEP2:Profile');
+        }
+        oceanLog(`STEP2 Profile click (w=${Math.round(r.width)} h=${Math.round(r.height)} px=${px} py=${py}) ts=${new Date().toISOString()}`);
         if (!force) oceanSetLoginPhase('panel', 'fa-user');
         const ok = await oceanVerifyClick(userBtn, 'fa-user');
         if (!ok) return false;

@@ -756,8 +756,14 @@ async function cdpClickSelector(page, selector, offsetXPercent = 50, offsetYPerc
 }
 
 async function cdpTypeSelector(page, selector, text) {
+  await page.bringToFront().catch(() => {});
   const click = await cdpClickSelector(page, selector, 50, 50);
   if (!click.success) return click;
+  await page.bringToFront().catch(() => {});
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (el && typeof el.focus === 'function') el.focus();
+  }, selector).catch(() => {});
   await sleep(100 + Math.random() * 100);
   // select-all + type
   await page.keyboard.down('Control');
@@ -959,6 +965,41 @@ async function launchSystemChromeRun({
     braveSlotPage ||
     (await browser.pages())[0] ||
     (await browser.newPage());
+
+  // Prevent login/SSO/IRCTC popup or _blank loops from spawning endless extra tabs
+  let lastPopupAt = 0;
+  const handleExtraTab = async (popup) => {
+    if (!popup || popup.isClosed() || popup === page) return;
+    const now = Date.now();
+    const rapidLoop = now - lastPopupAt < 3000;
+    lastPopupAt = now;
+    try {
+      await new Promise((r) => setTimeout(r, 120));
+      const popupUrl = String(popup.url() || '').trim();
+      const isIrctcOrEticket = /irctc\.co\.in|\/eticket\b/i.test(popupUrl);
+      const isExternalSso =
+        !isIrctcOrEticket && /(login|auth|sso|oauth|signin|webtpa)/i.test(popupUrl);
+      const isBlockedPopup =
+        !popupUrl || popupUrl === 'about:blank' || isIrctcOrEticket || rapidLoop || isExternalSso;
+      if (isBlockedPopup) {
+        await popup.close().catch(() => {});
+        if (isExternalSso && /^https?:\/\//i.test(popupUrl) && popupUrl !== page.url()) {
+          await page.goto(popupUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+        }
+        await page.bringToFront().catch(() => {});
+        console.log(`${tag} popup-guard closed extra tab (${popupUrl || 'about:blank'})`);
+      }
+    } catch (_) {}
+  };
+  page.on('popup', handleExtraTab);
+  browser.on('targetcreated', async (target) => {
+    try {
+      if (target.type() !== 'page') return;
+      if (target.opener() !== page.target()) return;
+      const popup = await target.page().catch(() => null);
+      if (popup) await handleExtraTab(popup);
+    } catch (_) {}
+  });
 
   // Only if NOT using local tunnel (tunnel already injects Proxy-Authorization)
   if (hasProxyAuth(proxyCfg) && !proxyTunnel) {

@@ -366,7 +366,7 @@
         await sleep(300);
 
         const userSel = resolveSelector(["#username", "input[formcontrolname='userid']"]);
-        const passSel = resolveSelector(["#password", "input[formcontrolname='password']"]);
+        const passSel = resolveSelector(["#password", "input[formcontrolname='password']", "input[type='password']"]);
         const manualLogin = await isManualLoginEnabled();
         if (!userSel || (!manualLogin && !passSel)) {
             console.warn("[OCEAN Beta] Could not resolve username/password selectors.");

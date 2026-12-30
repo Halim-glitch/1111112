@@ -332,6 +332,26 @@ async function createRun({
         ? 'app'
         : 'web2';
 
+  // Deduplicate active browser/login slot per (journeyId, pairIndex, uiEngine)
+  for (const [existingId, entry] of runs.entries()) {
+    const m = entry?.meta;
+    if (
+      m &&
+      m.journeyId === journeyId &&
+      m.pairIndex === safePair &&
+      m.uiEngine === resolvedUiEngine &&
+      m.status !== 'done' &&
+      m.status !== 'error'
+    ) {
+      focusRun(existingId);
+      return {
+        ok: true,
+        reused: true,
+        run: publicMeta(m, entry.window, entry.chrome),
+      };
+    }
+  }
+
   const meta = {
     sessionId,
     journeyId,
@@ -599,6 +619,13 @@ async function createElectronRun({ sessionId, startUrl, bundle, meta, onStatusMe
   });
 
   win.webContents.setUserAgent(ua);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const targetUrl = String(url || '').trim();
+    if (/^https?:\/\//i.test(targetUrl) && !win.isDestroyed()) {
+      win.loadURL(targetUrl).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
   runs.set(sessionId, { meta, window: win, chrome: null, bundle });
   attachStealthHooks(win);
   if (onStatusMessage) {

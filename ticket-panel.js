@@ -1,5 +1,7 @@
 let ctx = null;
 let running = false;
+let launchInFlight = false;
+let lastLaunchAt = 0;
 let pendingPtFareSessionId = null;
 let clockFrozen = false;
 let clockTimer = null;
@@ -791,6 +793,9 @@ async function onPtFareProceedClick() {
 
 async function launch(engineKey) {
   if (!ctx?.journey?.id) return;
+  if (launchInFlight) return;
+  const now = Date.now();
+  if (now - lastLaunchAt < 1200) return;
   hidePtFareProceed();
   clearSuccessUi();
   const credId = document.getElementById('credSelect').value;
@@ -799,6 +804,8 @@ async function launch(engineKey) {
     setPanelStatus('SELECT ID + BANK');
     return;
   }
+  launchInFlight = true;
+  lastLaunchAt = now;
   if (isVideoModeEnabled()) {
     hideUserIdOnSuccess('XXXXXX');
   }
@@ -814,19 +821,24 @@ async function launch(engineKey) {
   setPanelStatus(`LAUNCHING · ${method.toUpperCase()}…`);
 
   const ipChoice = getIpChoiceFromPanel();
-  const result = await window.panel.launchRun({
-    journeyId: ctx.journey.id,
-    pairIndex: ctx.pairIndex,
-    credentialId: credId,
-    paymentId: payId,
-    engine: engineMap[engineKey] || 'system-chrome',
-    mode,
-    ipMode: ipChoice.ipMode,
-    proxyId: ipChoice.proxyId,
-    quota: document.getElementById('quotaSelect')?.value || null,
-    appLogin: engineKey === 'app',
-    uiEngine: engineKey === 'web3' ? 'web3' : engineKey === 'app' ? 'app' : 'web2',
-  });
+  let result;
+  try {
+    result = await window.panel.launchRun({
+      journeyId: ctx.journey.id,
+      pairIndex: ctx.pairIndex,
+      credentialId: credId,
+      paymentId: payId,
+      engine: engineMap[engineKey] || 'system-chrome',
+      mode,
+      ipMode: ipChoice.ipMode,
+      proxyId: ipChoice.proxyId,
+      quota: document.getElementById('quotaSelect')?.value || null,
+      appLogin: engineKey === 'app',
+      uiEngine: engineKey === 'web3' ? 'web3' : engineKey === 'app' ? 'app' : 'web2',
+    });
+  } finally {
+    launchInFlight = false;
+  }
 
   if (result?.ok) {
     if (result.pnr) {
